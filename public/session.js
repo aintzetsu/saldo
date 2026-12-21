@@ -2,12 +2,20 @@
 const element=id=>document.getElementById(id);
 const gate=element('gate'),statusLine=element('authMsg');
 async function accountRequest(body){
- const res=await fetch('/api/account',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store'});
- const data=await res.json();
- if(!res.ok){const err=new Error(data.error||'Account request failed.');err.status=res.status;throw err}
+ const res=await fetch('/api/account',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store',signal:AbortSignal.timeout(15000)});
+ const data=await res.json().catch(()=>null);
+ if(!res.ok){const err=new Error(data?.error||'Saldo could not connect to your ledger.');err.status=res.status;throw err}
+ if(!data)throw Error('Saldo received an unexpected response. Try reloading.');
  return data;
 }
 const inboxRequest=body=>accountRequest(body);
+let ledgerQueue=Promise.resolve();
+function withLedgerLock(task){
+ if(navigator.locks?.request)return navigator.locks.request(dbKey,task);
+ const result=ledgerQueue.then(task);
+ ledgerQueue=result.catch(()=>{});
+ return result;
+}
 function acceptInboxSnapshot(snapshot){
  if(snapshot.owner!==window.saldoAccount?.owner||typeof snapshot.version!=='string'||
   !Array.isArray(snapshot.data?.accounts)||!Array.isArray(snapshot.data?.entries)){
@@ -38,20 +46,55 @@ async function saveLedger(data){
  }
  window.saldoAccount={owner,version:saved.version,data};
 }
+const startup=element('startup'),startupStatus=element('startupStatus'),retryStartup=element('retryStartup');
+retryStartup.onclick=()=>location.reload();
+function showPage(page){
+ startup.hidden=page!=='startup';
+ gate.hidden=page!=='sign-in';
+ element('overview').hidden=element('logout').hidden=page!=='ledger';
+}
+function loadLedgerScript(name){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='/'+name+'.js';
+  const fail=()=>{
+   window.removeEventListener('error',onError);
+   reject(Error('Saldo could not load completely. Try again.'));
+  };
+  const onError=event=>{if(event.filename===script.src)fail()};
+  window.addEventListener('error',onError);
+  script.onload=()=>{window.removeEventListener('error',onError);resolve()};
+  script.onerror=fail;
+  document.head.append(script);
+ });
+}
 async function start(){
  try{
   window.saldoAccount=await accountRequest();
   for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import']){
-   await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/'+name+'.js';script.onload=resolve;script.onerror=reject;document.head.append(script)});
+   await loadLedgerScript(name);
   }
-  gate.hidden=true;element('overview').hidden=false;element('logout').hidden=false;
- }catch(err){if(err.status!==401)statusLine.textContent=err.message||'Unable to load Saldo.'}
+  showPage('ledger');
+ }catch(err){
+  if(err.status===401){showPage('sign-in');return}
+  startupStatus.textContent='Saldo couldn’t load your ledger. Try again in a moment.';
+  retryStartup.hidden=false;
+ }
 }
-const channel=new BroadcastChannel('saldo-sign-in');channel.onmessage=()=>location.reload();
+let channel;
+try{
+ channel=new BroadcastChannel('saldo-sign-in');
+ channel.onmessage=()=>location.reload();
+}catch{}
+function reloadAfterAccountChange(){
+ channel?.postMessage('changed');
+ location.reload();
+}
+window.addEventListener('pagehide',event=>{if(event.persisted)showPage('startup')});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 async function authenticate(action,key){
  const buttons=gate.querySelectorAll('button:enabled');buttons.forEach(b=>b.disabled=true);
- try{await accountRequest({action,key});channel.postMessage('changed');location.reload()}
+ try{await accountRequest({action,key});reloadAfterAccountChange()}
  catch(e){statusLine.textContent=e.message;buttons.forEach(b=>b.disabled=false)}
 }
 element('loginForm').onsubmit=e=>{e.preventDefault();authenticate('login',element('accountKey').value.trim())};
@@ -64,8 +107,7 @@ element('register').onclick=()=>{
 element('copyKey').onclick=async()=>{try{await navigator.clipboard.writeText(element('newKey').value);statusLine.textContent='Key copied.'}catch{element('newKey').select();statusLine.textContent='Copy the selected key.'}};
 element('cancelKey').onclick=()=>{element('newKey').value='';element('enroll').hidden=true;element('loginForm').hidden=false;statusLine.textContent='';element('register').focus()};
 element('confirmKey').onclick=()=>authenticate('create',element('newKey').value);
-element('logout').onclick=async()=>{try{await accountRequest({action:'logout'});channel.postMessage('changed');location.reload()}catch(e){alert(e.message)}};
-start();
+element('logout').onclick=async()=>{try{await accountRequest({action:'logout'});reloadAfterAccountChange()}catch(e){alert(e.message)}};
 
 async function usePasskey(register){
  const feedback=register?element('toolStatus'):statusLine;
@@ -79,7 +121,7 @@ async function usePasskey(register){
   const response=await lib[register?'startRegistration':'startAuthentication']({optionsJSON});
   await accountRequest({action:prefix+'Finish',response});
   if(register)feedback.textContent='Passkey added. Keep your account key for recovery.';
-  else{channel.postMessage('changed');location.reload()}
+  else reloadAfterAccountChange();
  }catch(e){feedback.textContent=e.name==='NotAllowedError'?'Passkey request canceled or timed out.':e.message}
  finally{btn.disabled=false}
 }
@@ -146,8 +188,7 @@ function setupEmailFlow(prefix, linking) {
       button.disabled=false;
       feedback.textContent='Email linked. You can use it to sign in to this ledger.';
      }else{
-      channel.postMessage('changed');
-      location.reload();
+      reloadAfterAccountChange();
      }
     }catch(error){
      if(!back)reset();
@@ -160,3 +201,4 @@ function setupEmailFlow(prefix, linking) {
 }
 setupEmailFlow('email',false);
 setupEmailFlow('linkEmail',true);
+start();

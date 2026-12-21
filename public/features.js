@@ -62,7 +62,7 @@ function weekly(state,date){
  return {start,end,spent,top:[...cats].filter(([,value])=>value>0).sort((a,b)=>b[1]-a[1])[0]};
 }
 async function update(fn){
- await navigator.locks.request(dbKey,async()=>{const next=read();fn(next);await saveLedger(next);db=next});render();
+ await withLedgerLock(async()=>{const next=read();fn(next);await saveLedger(next);db=next});render();
 }
 const extra=document.createElement('dialog');
 extra.innerHTML='<form><div class="heading"><h3></h3><button type="button" class="light" aria-label="Close">×</button></div><section></section><p role="alert"></p><button>Save</button></form>';document.body.append(extra);

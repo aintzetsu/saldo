@@ -34,6 +34,7 @@ body:has(#overview[hidden]) nav { display: none; }
 a { color: var(--green); font-size: .875rem; }
 .private { margin-inline-start: auto; }
 main { width: min(100% - 40px, 1160px); margin-inline: auto; padding-block: 38px; }
+.startup-layout { min-height: 45vh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 14px; color: var(--muted); }
 .intro, .heading, .actions, .activity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .intro, .heading { justify-content: space-between; }
 .heading { margin-bottom: 16px; }
@@ -133,7 +134,9 @@ details { margin-top: 14px; }
 summary { cursor: pointer; font-weight: 650; font-size: .875rem; }
 details > button { margin-top: 8px; }
 footer { padding-top: 18px; }
-dialog { border: 1px solid var(--line); border-radius: 14px; width: min(440px, 94vw); padding: 22px; color: inherit; }
+dialog { border: 1px solid var(--line); border-radius: 14px; width: min(440px, 94vw); max-height: calc(100dvh - 24px); padding: 22px; color: inherit; overflow-y: auto; overscroll-behavior: contain; }
+dialog :is(input,select,textarea) { min-width: 0; max-width: 100%; }
+dialog :is(p,li,label) { overflow-wrap: anywhere; }
 dialog::backdrop { background: #10251f75; }
 dialog .heading { align-items: start; }
 dialog [role=alert] { color: var(--error); margin-block: 8px; }
@@ -312,7 +315,7 @@ body:has(#overview:not([hidden])) #logout:hover { background: #ffffff12; }
  }
  body:has(#overview:not([hidden])) .site-header-inner {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 12px;
   padding: 10px 14px 7px;
  }
@@ -321,19 +324,19 @@ body:has(#overview:not([hidden])) #logout:hover { background: #ffffff12; }
   grid-column: 1 / -1;
   grid-row: 2;
   order: initial;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
   padding: 3px;
   gap: 4px;
  }
  .ledger-nav a {
-  flex: 1 0 auto;
+  display: grid;
+  place-content: center;
+  min-height: 44px;
   padding: 8px 9px;
   text-align: center;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
  }
  body:has(#overview:not([hidden])) #logout {
   align-self: center;
@@ -342,9 +345,11 @@ body:has(#overview:not([hidden])) #logout:hover { background: #ffffff12; }
  #overview { margin: 0 auto; padding: 20px 16px 32px; }
 }
 @media (max-width: 470px) {
- .ledger-nav a { font-size: .76rem; padding-inline: 6px; }
+ .ledger-nav a { font-size: .76rem; padding-inline: 2px; }
  #overview .intro { gap: 10px; }
  #overview .balance { margin-top: 12px; }
+ dialog { width: calc(100vw - 24px); padding: 16px; }
+ :is(main,dialog) :is(input,select,textarea) { font-size: max(1rem, 16px); }
 }
 
 /* Ledger preferences and insights */

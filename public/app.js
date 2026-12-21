@@ -331,7 +331,7 @@ function imported(text,account){
 }
 $('form').onsubmit=async ev=>{ev.preventDefault();$('save').disabled=true;
  try{let batch,oldEntries;if(mode==='csv')batch=imported(await $('file').files[0].text(),$('acct').value);
- await navigator.locks.request(dbKey,async()=>{const next=read();
+ await withLedgerLock(async()=>{const next=read();
  if(mode==='account'){const name=$('name').value.trim();if(!name)throw Error('Enter an account name.');next.accounts.push({id:crypto.randomUUID(),name,type:$('type').value,opening:cents($('opening').value)})}
  if(mode==='entry'){const account=$('acct').value,kind=$('kind').value,to=kind==='Transfer'?$('to').value:null;if(to===account)throw Error('Choose a different destination account.');const description=$('desc').value.trim();if(!description)throw Error('Enter a description.');const record={account,to,description,date:$('date').value,category:$('cat').value.trim()||'Other',amount:cents($('amount').value)*(kind==='Income'?1:-1)};
  const ref=$('receiptRef');if(ref){record.reference=ref.value.trim();if(record.reference&&next.entries.some(e=>e.id!==editId&&sameReference(e.reference,record.reference))&&!$('allowDuplicate').checked)throw Error('This reference already exists. Check Keep separate to save it anyway.')}

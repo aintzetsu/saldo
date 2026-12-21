@@ -47,7 +47,7 @@
  }
 
  async function request(action,fields={}){
-  return navigator.locks.request(dbKey,async()=>{
+  return withLedgerLock(async()=>{
    const body=action?{action,...fields,version:window.saldoAccount.version}:undefined;
    const response=await inboxRequest(body);
    acceptInboxSnapshot(response);

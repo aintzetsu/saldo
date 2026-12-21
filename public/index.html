@@ -31,7 +31,12 @@
    <button id="logout" class="light private" hidden>Sign out</button>
   </div>
  </header>
- <main id="gate" class="signin-layout">
+ <main id="startup" class="startup-layout">
+  <p id="startupStatus" role="status">Opening Saldo…</p>
+  <button id="retryStartup" type="button" hidden>Retry loading</button>
+  <noscript>Enable JavaScript to open Saldo.</noscript>
+ </main>
+ <main id="gate" class="signin-layout" hidden>
   <section class="signin-panel" aria-labelledby="signin-title">
    <div class="signin-content">
     <h1 id="signin-title">Sign in to Saldo</h1>
@@ -125,7 +130,7 @@
     <div id="categories"></div>
     <div id="monthComparison"></div>
    </article>
-   <article id="accounts" aria-labelledby="accounts-title">
+   <article aria-labelledby="accounts-title">
     <div class="heading">
      <h2 id="accounts-title">Accounts</h2>
      <button class="light" id="newAccount">Add account</button>
@@ -150,7 +155,7 @@
    <div class="heading"><h2 id="inboxTitle">Activity Inbox</h2></div>
   </article>
 
-  <article id="activity" class="tools" aria-labelledby="activity-title" data-view="activity">
+  <article class="tools" aria-labelledby="activity-title" data-view="activity">
    <div class="heading">
     <h2 id="activity-title">Transactions</h2>
     <div class="actions">
