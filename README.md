@@ -8,6 +8,8 @@ Users can sign in with email codes, a passkey, or an account key. Existing users
 
 ## Activity Inbox
 
-The Activity Inbox supports transaction-alert capture from iPhone Shortcuts and local, password-protected GCash statement review. Configure a source while signed in to get a revocable capture key. The Shortcut sends only the selected transaction alert and sender to Saldo. The ledger keeps parsed transaction details rather than the raw alert. Enable auto-save only after verifying the sender, account, and alert format with review mode. Keep one-time codes and account credentials out of the Shortcut.
+The Activity Inbox supports transaction alerts from iPhone Shortcuts and local GCash statement review. Add a capture source for each bank or wallet and link it to its Saldo account. Each source has its own revocable key. Existing Shortcut keys keep working.
+
+Use the Notification trigger if available on your iPhone and the bank app provides the transaction message. Use a Message or Email trigger for alerts received that way. Filter on the iPhone before sending the selected transaction alert and sender label to Saldo. The ledger keeps parsed transaction details. Start in review mode. Enable auto-save after you verify the account, sender and alert format. Keep one-time codes and account credentials out of the Shortcut.
 
 GCash statement PDFs and their passwords are handled in your browser. The server receives the transaction rows you confirm for the inbox.

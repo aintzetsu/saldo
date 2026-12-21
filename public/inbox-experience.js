@@ -29,6 +29,10 @@
   matched:'Matched'
  };
  const snapshot=()=>db.trackingInbox||{};
+ const captureSources=()=>{
+  const {sources,source}=snapshot();
+  return Array.isArray(sources)?sources:source?[{...source,id:'legacy'}]:[];
+ };
  const itemRows=()=>Array.isArray(snapshot().items)?snapshot().items:[];
  const activeAccounts=()=>db.accounts.filter(account=>!account.archived);
  const accountName=id=>db.accounts.find(account=>account.id===id)?.name||'Unassigned account';
@@ -105,9 +109,9 @@
  }
 
  function renderInbox(){
-  const {source}=snapshot();
-  $('inboxCaptureStatus').textContent=source
-   ?(source.label||'iPhone alerts')+' · '+accountName(source.accountId)+' · '+(source.autoSave?'Trusted matches auto-save':'Review all alerts')
+  const sources=captureSources();
+  $('inboxCaptureStatus').textContent=sources.length
+   ?sources.map(source=>source.label+' → '+accountName(source.accountId)).join(' · ')
    :'Send iPhone alerts or import a statement to collect transactions for review.';
   const items=itemRows();
   const pending=items.filter(item=>item.status==='pending');
@@ -119,18 +123,20 @@
   $('inboxReviewed').innerHTML=recent.map(item=>row(item,false)).join('');
  }
 
- function showKey(key){
+ function showKey(key,sender){
   showEditor('Connect iPhone Shortcuts',
    '<p>Copy this capture key now. Saldo shows it once.</p>'+
    '<label for="inboxCaptureKey">Capture key</label>'+
    '<input id="inboxCaptureKey" type="text" readonly autocomplete="off" spellcheck="false">'+
    '<label for="inboxCaptureEndpoint">Endpoint</label><input id="inboxCaptureEndpoint" type="text" readonly>'+
-   '<ol><li>In Shortcuts, create a <strong>Message</strong> or <strong>Email</strong> automation. Filter by the specific sender and alert wording. Use <strong>Run Immediately</strong> if available.</li>'+
+   '<ol><li>In Shortcuts, create a <strong>Notification</strong> automation if available and select the bank app. For alerts delivered by text or mail, use <strong>Message</strong> or <strong>Email</strong> and filter by sender.</li>'+
+   '<li>Filter for the wording of a completed payment. Use <strong>Run Immediately</strong> if available. Skip verification codes and alerts with no transaction text.</li>'+
    '<li>Add <strong>Get Contents of URL</strong> with the endpoint above. Choose <strong>POST</strong>.</li>'+
    '<li>Add an <strong>Authorization</strong> header. Enter <strong>Bearer</strong>, a space, and the capture key.</li>'+
-   '<li>Choose a <strong>JSON</strong> request body. Set <strong>action</strong> to <strong>inboxCapture</strong> and <strong>text</strong> to the alert text from the shortcut input. For auto-save, include <strong>sender</strong> using the same sender you configured in Saldo.</li>'+
+   '<li>Choose a <strong>JSON</strong> request body. Set <strong>action</strong> to <strong>inboxCapture</strong> and <strong>text</strong> to the transaction message from the automation input.'+
+   (sender?' Set <strong>sender</strong> to <strong>'+escapeText(sender)+'</strong> after selecting and filtering the matching app or sender.':'')+'</li>'+
    '<li>Run a test alert, then open Saldo and refresh the Activity Inbox.</li></ol>'+
-   '<p class="card-note">Keep the key in your personal shortcut. Use a shortcut that accepts shared text if your iPhone does not supply the alert body to the automation.</p>',
+   '<p class="card-note">Keep the key in your personal shortcut. If the bank app does not provide transaction text, try an SMS or email trigger. You can also share receipt text manually.</p>',
    '<button type="button" class="light" id="copyInboxKey">Copy capture key</button>'+
     '<button type="button" class="light" id="copyInboxEndpoint">Copy endpoint</button>'+
     '<button type="button" id="finishInboxKey">Done</button>');
@@ -148,44 +154,65 @@
   };
   $('copyInboxKey').onclick=()=>copy(field,'Capture key copied.');
   $('copyInboxEndpoint').onclick=()=>copy(endpoint,'Endpoint copied.');
-  $('finishInboxKey').onclick=closeEditor;
+  $('finishInboxKey').onclick=showSources;
   field.focus();
  }
 
- function confirmRevoke(){
+ function confirmRevoke(source){
   showEditor('Revoke iPhone capture',
    '<p>The current Shortcut key will stop accepting alerts. Existing drafts remain in the inbox.</p>',
    '<button type="submit">Revoke capture key</button><button type="button" class="light" id="cancelInboxRevoke">Cancel</button>',
-   ()=>submitEditor('inboxRevoke',{},'iPhone capture key revoked.'));
-  $('cancelInboxRevoke').onclick=showSetup;
+   ()=>submitEditor('inboxRevoke',{sourceId:source.id},'iPhone capture key revoked.',showSources));
+  $('cancelInboxRevoke').onclick=()=>showSetup(source);
  }
 
- function showSetup(){
-  const source=snapshot().source;
+ function showSources(){
+  const sources=captureSources();
+  showEditor('iPhone capture',
+   '<p>Connect each bank or wallet to its own Saldo account. New sources start in review mode.</p>'+
+   (sources.length?sources.map((source,index)=>
+    '<div class="row inbox-item"><span>'+escapeText(source.label)+'<em>'+
+    escapeText(accountName(source.accountId)+' · '+(source.autoSave?'Auto-save enabled':'Review alerts'))+
+    '</em></span><button type="button" class="light" data-source-index="'+index+'">Edit</button></div>').join(''):
+    hint('No capture sources connected.')),
+   '<button type="button" id="addCaptureSource">Add capture source</button>');
+  $('addCaptureSource').onclick=()=>showSetup(null);
+  $('inboxEditorFields').querySelectorAll('[data-source-index]').forEach(button=>{
+   button.onclick=()=>showSetup(sources[Number(button.dataset.sourceIndex)]);
+  });
+ }
+
+ function showSetup(source){
   const accounts=activeAccounts();
   if(!accounts.length){
    showEditor('iPhone capture',hint('Add an active account before connecting iPhone alerts.'),
-    '<button type="button" id="inboxNoAccountsDone">Done</button>');
-   $('inboxNoAccountsDone').onclick=closeEditor;
+    (source?'<button type="button" class="light" id="inboxNoAccountsRevoke">Revoke key</button>':'')+
+    '<button type="button" id="inboxNoAccountsDone">Back</button>');
+   if(source)$('inboxNoAccountsRevoke').onclick=()=>confirmRevoke(source);
+   $('inboxNoAccountsDone').onclick=showSources;
    return;
   }
   const configured=Boolean(source);
   showEditor('iPhone capture',
-   '<p>Connect one trusted sender’s alerts to a Saldo account. Each alert arrives in your Activity Inbox.</p>'+
-   '<label>Source name<input id="inboxSourceLabel" maxlength="80" placeholder="Bank payment alerts" required></label>'+
+   '<p>Choose where transactions from this bank or wallet should go.</p>'+
+   '<label>Source name<input id="inboxSourceLabel" maxlength="80" list="captureSourceNames" placeholder="e.g. GCash" required></label>'+
+   '<datalist id="captureSourceNames"><option value="GCash"><option value="MariBank"><option value="UnionBank"></datalist>'+
    '<label>Account'+select('inboxSourceAccount',accounts.map(account=>[account.id,account.name]))+'</label>'+
-   '<label>Expected sender<input id="inboxSourceSender" type="text" maxlength="120" placeholder="Exact sender in the shortcut" autocomplete="off"></label>'+
+   '<label>App or sender label<input id="inboxSourceSender" type="text" maxlength="100" placeholder="Label used in the shortcut" autocomplete="off"></label>'+
    '<label class="check-control"><input type="checkbox" id="inboxSourceAuto">Auto-save clear matches from this source</label>'+
    '<p class="card-note">Auto-save requires the expected sender. Ambiguous alerts, possible duplicates, and transfers wait for review.</p>'+
    (configured?'<p class="card-note">Replacing the key or changing the linked account means updating the key in Shortcuts.</p>':''),
    '<button type="submit">'+(configured?'Save capture settings':'Create capture key')+'</button>'+
    (configured?'<button type="button" class="light" id="inboxRotateKey">Replace key</button>'+
-    '<button type="button" class="light" id="inboxRevokeKey">Revoke key</button>':''),
+    '<button type="button" class="light" id="inboxRevokeKey">Revoke key</button>':'')+
+   '<button type="button" class="light" id="backToCaptureSources">Back</button>',
    ()=>configure(false));
   const label=$('inboxSourceLabel'),account=$('inboxSourceAccount'),auto=$('inboxSourceAuto'),sender=$('inboxSourceSender');
   label.value=source?.label||'';
   sender.value=source?.sender||'';
   if(accounts.some(item=>item.id===source?.accountId))account.value=source.accountId;
+  else if(source)account.selectedIndex=-1;
+  account.required=true;
   auto.checked=Boolean(source?.autoSave);
   auto.onchange=()=>{sender.required=auto.checked};
   auto.onchange();
@@ -201,16 +228,17 @@
     sender.focus();
     return;
    }
-   submitEditor('inboxConfigure',{label:label.value.trim(),accountId:account.value,sender:sender.value.trim(),autoSave:auto.checked,rotate},
+   submitEditor('inboxConfigure',{sourceId:source?.id??null,label:label.value.trim(),accountId:account.value,sender:sender.value.trim(),autoSave:auto.checked,rotate},
     'iPhone capture settings saved.',response=>{
-     if(response.captureKey)showKey(response.captureKey);
-     else editor.close();
+     if(response.captureKey)showKey(response.captureKey,sender.value.trim());
+     else showSources();
     });
   }
   if(configured){
    $('inboxRotateKey').onclick=()=>configure(true);
-   $('inboxRevokeKey').onclick=confirmRevoke;
+   $('inboxRevokeKey').onclick=()=>confirmRevoke(source);
   }
+  $('backToCaptureSources').onclick=showSources;
  }
 
  function showReview(item){
@@ -282,7 +310,7 @@
   const item=button&&itemRows().find(item=>item.id===button.dataset.inboxReview&&item.status==='pending');
   if(item)showReview(item);
  };
- $('inboxSettings').onclick=showSetup;
+ $('inboxSettings').onclick=showSources;
 
  async function refresh(announce=true){
   if(busy||refreshing||(!announce&&document.querySelector('dialog[open]')))return;
