@@ -158,6 +158,13 @@
  }
 
  function applyDraft(record,state,id) {
+  const tags=$('entryTags');
+  if(tags)record.tags=[...new Set(tags.value.split(',').map(tag=>tag.trim()).filter(Boolean))].slice(0,8).map(tag=>tag.slice(0,30));
+  const goal=$('entrySavingsGoal')?.value;
+  if($('entrySavingsGoal')){
+   if(goal&&record.to&&!(state.savingsGoals||[]).some(item=>item.id===goal))throw Error('Choose an existing savings goal.');
+   record.savingsGoalId=record.to&&goal||null;
+  }
   originalWithDraft(record,state,id);
   const editor=$('splitExpense');
   record.splits=null;
@@ -206,16 +213,31 @@
   $('refundDescription').value=('Refund for '+entry.description).slice(0,140);
  }
 
+ function addTrackingFields(){
+  if(!$('kind')||$('entryTags'))return;
+  const goals=db.savingsGoals||[];
+  const fields=document.createElement('div');
+  fields.innerHTML=label('Tags (comma separated)','<input id="entryTags" maxlength="150" placeholder="Work, travel, reimbursable">')+
+   '<div id="entryGoalField" hidden>'+label('Savings goal (optional)',select('entrySavingsGoal',[['','No goal'],...goals.map(goal=>[goal.id,goal.name])]))+'</div>';
+  $('fields').append(fields);
+  function syncGoal(){ $('entryGoalField').hidden=$('kind').value!=='Transfer'||!goals.length; }
+  $('kind').addEventListener('change',syncGoal);
+  syncGoal();
+ }
+
  const baseOpenForm=openForm;
  openForm=kind=>{
   baseOpenForm(kind);
   if(kind==='entry'&&$('kind')&&!$('splitExpense'))addSplitEditor();
+  if(kind==='entry')addTrackingFields();
  };
  const baseEdit=$('entries').onclick;
  $('entries').onclick=event=>{
   baseEdit.call($('entries'),event);
   const entry=db.entries.find(candidate=>candidate.id===editId);
   if(!event.target.closest('[data-edit]')||!entry||!$('splitExpense'))return;
+  if($('entryTags'))$('entryTags').value=(entry.tags||[]).join(', ');
+  if($('entrySavingsGoal'))$('entrySavingsGoal').value=entry.savingsGoalId||'';
   $('splitExpense').dataset.ineligible=String(Boolean(entry.link||entry.refundOf));
   if(entry.splits?.length){
    $('splitToggle').checked=true;
@@ -335,9 +357,18 @@
 
  function csvEntries(records,mapping,state) {
   const known=new Set([...state.ignored,...state.entries.map(entry=>entry.key)]);
-  const potential=new Set(state.entries.filter(entry=>entry.account===mapping.account).map(entry=>JSON.stringify([entry.date,entry.amount])));
+  const potential=new Set();
+  const existing=new Map();
+  for(const entry of state.entries){
+   const amount=entry.account===mapping.account?entry.amount:entry.to===mapping.account?-entry.amount:null;
+   if(amount===null)continue;
+   potential.add(JSON.stringify([entry.date,amount]));
+   const signature=JSON.stringify([entry.date,amount,trimHeader(entry.description)]);
+   existing.set(signature,(existing.get(signature)||0)+1);
+  }
   const suggest=window.saldoTracking?.buildSuggester(state);
   const occurrences=new Map();
+  const reconciled=new Map();
   return records.map((record,index)=>{
    const value=field=>record[mapping.fields[field]]||'';
    const item={row:index+2,description:value('description')};
@@ -354,8 +385,12 @@
     const occurrence=occurrences.get(signature)||0;
     occurrences.set(signature,occurrence+1);
     const key=JSON.stringify([signature,occurrence]);
-    const entry={account:mapping.account,date,description:item.description,amount,category:category||(amount<0&&suggest?.(item.description)?.category)||'Other',key};
+    const entry={account:mapping.account,date,description:item.description,amount,category:category||(amount<0&&suggest?.(item.description)?.category)||'Other',key,source:'statement-csv'};
+    const posting=JSON.stringify([date,amount,trimHeader(item.description)]);
+    const ordinal=(reconciled.get(posting)||0)+1;
+    reconciled.set(posting,ordinal);
     if(known.has(key))return {...item,entry,status:'skipped',reason:'Already imported'};
+    if(ordinal<=(existing.get(posting)||0))return {...item,entry,status:'skipped',reason:'Matched to the ledger'};
     if(potential.has(JSON.stringify([date,amount])))return {...item,entry,status:'possible',reason:'Possible duplicate'};
     return {...item,entry,status:'ready',reason:'Ready to add'};
    }catch(error){
@@ -380,6 +415,7 @@
   const previous=(state.csvMappings||[]).filter(entry=>entry.name.toLowerCase()!==mapping.name.toLowerCase());
   const saved={
    name:mapping.name,
+   account:mapping.account,
    dateFormat:mapping.dateFormat,
    amountStyle:mapping.amountStyle,
    columns:Object.fromEntries(Object.entries(mapping.fields).map(([role,index])=>[role,headers[index]||null]))
@@ -394,7 +430,7 @@
   const list=fields.map(field=>'<div data-map-role="'+field+'">'+label(field[0].toUpperCase()+field.slice(1)+' column',select('csvColumn'+field,columns))+'</div>').join('');
   const form=csvForm('Map CSV columns',
    label('Import into',select('csvDestination',activeAccounts().map(account=>[account.id,account.name])))+
-   (saved.length?label('Use a saved mapping',select('csvSaved',[['','Choose a source'],...saved.map((preset,index)=>[index,preset.name])])):'')+
+   (saved.length?label('Bank statement preset',select('csvSaved',[['','Auto-detect columns'],...saved.map((preset,index)=>[index,preset.name])])):'')+
    label('Date format',select('csvDateFormat',[['ymd','Year / month / day'],['mdy','Month / day / year'],['dmy','Day / month / year']]))+
    label('Amounts',select('csvAmountStyle',[['signed','Negative expenses, positive income'],['expense','Positive expenses, negative income'],['columns','Separate debit and credit columns']]))+
    list+label('Remember mapping as (optional)','<input id="csvSourceName" maxlength="70" placeholder="e.g. GCash export">'),
@@ -411,7 +447,7 @@
     const index=typeof remembered==='string'?headers.findIndex(header=>trimHeader(header)===trimHeader(remembered)):detected[field];
     $('csvColumn'+field).value=String(preset?.fields?.[field]??index);
    }
-   if(preset?.account)$('csvDestination').value=preset.account;
+   if(preset?.account&&[...$('csvDestination').options].some(option=>option.value===preset.account))$('csvDestination').value=preset.account;
    $('csvDateFormat').value=preset?.dateFormat||'ymd';
    $('csvAmountStyle').value=preset?.amountStyle||(detected.amount<0&&detected.debit>=0&&detected.credit>=0?'columns':'signed');
    $('csvSourceName').value=preset?.name||'';
@@ -419,7 +455,10 @@
   }
   $('csvAmountStyle').onchange=updateAmountFields;
   if($('csvSaved'))$('csvSaved').onchange=()=>fill(saved[$('csvSaved').value]);
-  fill(previous);
+  const accountPreset=saved.findLast(preset=>preset.account===$('csvDestination').value&&
+   Object.values(preset.columns).filter(Boolean).every(column=>headers.some(header=>trimHeader(header)===trimHeader(column))));
+  fill(previous||accountPreset);
+  if(accountPreset&&!previous)$('csvSaved').value=String(saved.indexOf(accountPreset));
   form.onsubmit=event=>{
    event.preventDefault();
    const mapping={
@@ -447,9 +486,25 @@
   const previewVersion=window.saldoAccount.version;
   const rows=csvEntries(records,mapping,db),counts={ready:0,skipped:0,possible:0,invalid:0};
   for(const item of rows)counts[item.status]++;
-  const form=csvForm('Preview CSV import',
-   '<p>'+counts.ready+' ready · '+counts.skipped+' skipped · '+counts.possible+' possible duplicates · '+counts.invalid+' invalid</p>'+
-   label('Show rows',select('csvRowsFilter',[['all','All rows'],['ready','Ready'],['skipped','Skipped'],['possible','Possible duplicates'],['invalid','Invalid']]))+
+  const statementDates=rows.map(item=>item.entry?.date).filter(Boolean).sort();
+  const statementKeys=new Map();
+  for(const item of rows){
+   if(!item.entry)continue;
+   const key=JSON.stringify([item.entry.date,item.entry.amount]);
+   statementKeys.set(key,(statementKeys.get(key)||0)+1);
+  }
+  const ledgerOnly=db.entries.filter(entry=>{
+   if(entry.date<statementDates[0]||entry.date>statementDates.at(-1)||!statementDates.length)return false;
+   const amount=entry.account===mapping.account?entry.amount:entry.to===mapping.account?-entry.amount:null;
+   if(amount===null)return false;
+   const key=JSON.stringify([entry.date,amount]),count=statementKeys.get(key)||0;
+   if(!count)return true;
+   statementKeys.set(key,count-1);
+   return false;
+  });
+  const form=csvForm('Reconcile statement',
+   '<p>'+counts.ready+' missing from Saldo · '+counts.skipped+' already recorded · '+counts.possible+' need a duplicate check · '+counts.invalid+' invalid</p>'+
+   label('Show rows',select('csvRowsFilter',[['all','Statement rows'],['ready','Missing from Saldo'],['skipped','Already recorded'],['possible','Possible duplicates'],['invalid','Invalid'],['ledger','Only in Saldo ('+ledgerOnly.length+')']]))+
    '<div id="csvPreviewRows"></div><div class="actions"><button id="csvPrevious" class="light" type="button">Previous rows</button>'+
    '<button id="csvNext" class="light" type="button">Next rows</button><span id="csvPageStatus"></span></div>'+
    (counts.possible?'<label class="check-label"><input id="csvKeepPossible" type="checkbox">Include possible duplicates</label>':'')+
@@ -460,10 +515,11 @@
   const pageSize=8;
   function renderRows(){
    const filter=$('csvRowsFilter').value;
-   const visible=filter==='all'?rows:rows.filter(item=>item.status===filter);
+   const visible=filter==='ledger'?ledgerOnly.map(entry=>({entry,description:entry.description,reason:'No same-date amount in this statement'})):
+    filter==='all'?rows:rows.filter(item=>item.status===filter);
    const offset=page*pageSize;
    $('csvPreviewRows').innerHTML=visible.slice(offset,offset+pageSize).map(item=>row(
-    'Row '+item.row+' · '+(item.description||'Unnamed transaction'),
+    (item.row?'Row '+item.row+' · ':'')+(item.description||'Unnamed transaction'),
     item.reason+(item.entry?' · '+item.entry.date:''),
     item.entry?money(item.entry.amount):''
    )).join('')||hint('No rows in this group.');
@@ -534,6 +590,13 @@
   ))throw Error('Choose a backup with valid CSV mappings.');
  }
 
- window.saldoTransactionTools={applyDraft,dateFilters,resetDates,validateEntries,validateMappings};
+ function restoreDraftParts(parts){
+  if(!Array.isArray(parts)||!parts.length||!$('splitToggle')||$('kind').value!=='Expense')return;
+  $('splitToggle').checked=true;
+  $('splitParts').replaceChildren();
+  for(const [category,amount] of parts.slice(0,20))addSplitPart(category,amount);
+  refreshSplitParts();
+ }
+ window.saldoTransactionTools={applyDraft,dateFilters,resetDates,validateEntries,validateMappings,restoreDraftParts};
  window.transactionCategoryChanges=categoryChanges;
 })();

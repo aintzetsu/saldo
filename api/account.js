@@ -1,6 +1,7 @@
 import {emailAuth} from '../lib/email-auth.js';
 import {captureInbox,manageInbox,isInboxAction,protectInboxSave,publicInboxLedger} from '../lib/inbox.js';
 import {passkeys} from '../lib/passkeys.js';
+import {recordActivity} from '../lib/activity-history.js';
 import { randomBytes, createHash } from 'node:crypto';
 import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob';
 
@@ -62,10 +63,12 @@ export default async function handler(req,res){
   if(typeof body.version!=='string'||!body.version||!Array.isArray(body.data?.accounts)||!Array.isArray(body.data?.entries))return fail(400,'Invalid ledger.');
   const canonical=await fetchDoc(ledger);
   if(!canonical||canonical.version!==body.version)return fail(409,'Your ledger changed on another device. Refresh Saldo before saving again.');
-  const json=JSON.stringify(protectInboxSave(body.data,canonical.data));
+  const state=protectInboxSave(body.data,canonical.data);
+  const activityHistory=recordActivity(canonical.data,state);
+  const json=JSON.stringify(state);
   if(Buffer.byteLength(json)>2000000)return fail(413,'Ledger exceeds the 2 MB account limit.');
   const saved=await put(ledger,json,{...privateBlob,allowOverwrite:true,ifMatch:body.version});
-  return res.json({version:saved.etag});
+  return res.json({version:saved.etag,activityHistory});
  }catch(e){
   if(e instanceof BlobPreconditionFailedError)return fail(409,'Your ledger changed on another device. Reload before saving again.');
   return fail(503,'Account storage is unavailable. Try again shortly.');

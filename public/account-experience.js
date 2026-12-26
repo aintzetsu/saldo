@@ -292,15 +292,13 @@
   if(!accounts.length){openForm('entry');return}
   const expenses=db.entries.filter(entry=>entry.amount<0&&!entry.to&&!entry.link).sort((a,b)=>b.date.localeCompare(a.date));
   const recentCategories=[...new Set(expenses.slice(0,70).map(entry=>entry.category).filter(Boolean))].slice(0,12);
-  const categories=[...new Set([...recentCategories,'Food','Transport','Groceries','Bills','Shopping','Other'])];
   const lastAccount=accounts.find(account=>account.id===db.quickExpenseAccount)
    ||accounts.find(account=>account.id===expenses.find(entry=>accounts.some(account=>account.id===entry.account))?.account)
    ||accounts[0];
   popup('Quick expense',
    label('Amount (PHP)',input('qAmount','type="number" inputmode="decimal" min=".01" step=".01" autofocus'))+
    label('Account',select('qAccount',accounts.map(account=>[account.id,account.name])))+
-   label('Category',input('qCat','list="quickCategories" maxlength="60"'))+
-   '<datalist id="quickCategories">'+options(categories.map(category=>[category,category]))+'</datalist>'+
+   label('Category',input('qCat','maxlength="60"'))+
    label('Note (optional)','<input id="qNote" maxlength="140">'),
    state=>{
     const account=$('qAccount').value,category=$('qCat').value.trim()||'Other';
@@ -311,6 +309,7 @@
    });
   $('qAccount').value=lastAccount.id;
   $('qCat').value=recentCategories[0]||'Food';
+  window.saldoTracking?.categoryDropdown($('qCat'));
   window.saldoTracking?.watchDraft($('qNote'),$('qCat'));
  };
  $('quick').onclick=()=>quickExpense();

@@ -102,6 +102,9 @@
     <button id="newEntry" hidden>Add transaction</button>
    </div>
   </div>
+  <p id="ledgerSyncStatus" class="card-note" role="status" aria-live="polite"></p>
+  <button type="button" id="reviewUnsaved" class="light" hidden>Review unsaved changes</button>
+  <button type="button" id="mobileQuickExpense" hidden>Quick expense</button>
 
   <section class="balance" aria-labelledby="balance-label" data-view="overview accounts">
    <div class="pattern" aria-hidden="true"></div>
@@ -177,7 +180,7 @@
     <button type="button" class="light" id="clearActivity" hidden>Clear filters</button>
     <button type="button" class="light" id="undoEdit" hidden>Undo last edit</button>
    </div>
-   <div id="entries"></div>
+   <div id="activityWorkspace"><div id="entries"></div><aside id="activityEditor" aria-label="Transaction editor"></aside></div>
    <div id="activityPages" class="actions activity-pages" aria-label="Transaction pages" hidden>
     <button type="button" class="light" id="previousActivity">Previous</button>
     <button type="button" class="light" id="nextActivity">Next</button>
@@ -191,7 +194,7 @@
     <button id="budgetBtn" class="light">Set weekly budget</button>
    </article>
    <article>
-    <div class="heading"><h2>Balance checks</h2><button id="checkBtn" class="light">Check balance</button></div>
+    <div class="heading"><h2>Balance checks</h2><button id="checkBtn" class="light">Balance checkup</button></div>
     <div id="checks"></div>
    </article>
   </section>
@@ -235,7 +238,7 @@
   </article>
   <footer data-view="settings">Save a <a href="?quick=expense">Quick expense</a> bookmark to open the expense form directly, or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>.</footer>
  </main>
- <dialog>
+ <dialog id="entryEditor">
  <form id="form">
  <div class="heading">
  <h3 id="title">

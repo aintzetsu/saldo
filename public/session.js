@@ -2,13 +2,23 @@
 const element=id=>document.getElementById(id);
 const gate=element('gate'),statusLine=element('authMsg');
 async function accountRequest(body){
- const res=await fetch('/api/account',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}:{cache:'no-store',signal:AbortSignal.timeout(15000)});
+ const res=await fetch('/api/account',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)}:{cache:'no-store',signal:AbortSignal.timeout(15000)});
  const data=await res.json().catch(()=>null);
  if(!res.ok){const err=new Error(data?.error||'Saldo could not connect to your ledger.');err.status=res.status;throw err}
  if(!data)throw Error('Saldo received an unexpected response. Try reloading.');
  return data;
 }
 const inboxRequest=body=>accountRequest(body);
+function setLedgerSync(state){
+ const status=element('ledgerSyncStatus');
+ if(state==='synced'&&window.saldoSyncRecovery?.pending()){
+  status.textContent='Unsaved changes are waiting for review.';
+  return;
+ }
+ const time=new Intl.DateTimeFormat('en-PH',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Manila'}).format(Date.now());
+ status.textContent=state==='saving'?'Saving changes…':state==='failed'?'Changes need attention. Check the error and try again.':
+  'Ledger synced at '+time+' PHT';
+}
 let ledgerQueue=Promise.resolve();
 function withLedgerLock(task){
  if(navigator.locks?.request)return navigator.locks.request(dbKey,task);
@@ -22,11 +32,27 @@ function acceptInboxSnapshot(snapshot){
   throw Error('The signed-in account changed. Reload Saldo.');
  }
  window.saldoAccount={owner:snapshot.owner,version:snapshot.version,data:snapshot.data};
+ setLedgerSync('synced');
  db=read();
  render();
 }
 
 async function saveLedger(data){
+ if(window.saldoSyncRecovery?.pending())throw Error('Review your unsaved changes before making another save.');
+ const before=window.saldoSyncRecovery?read():null;
+ setLedgerSync('saving');
+ try{
+  await writeLedger(data);
+  setLedgerSync('synced');
+ }catch(error){
+  setLedgerSync('failed');
+  if(before&&window.saldoSyncRecovery.capture(before,data,error)){
+   throw Error('Your changes are saved for review in this tab. Close the editor and choose Review unsaved changes.');
+  }
+  throw error;
+ }
+}
+async function writeLedger(data){
  const {owner,version,data:before}=window.saldoAccount;
  let saved;
  try{
@@ -34,16 +60,18 @@ async function saveLedger(data){
  }catch(error){
   if(error.status!==409)throw error;
   const latest=await accountRequest();
-  const {trackingInbox:previousInbox,...previousLedger}=before;
-  const {trackingInbox:latestInbox,...latestLedger}=latest.data||{};
+  const {trackingInbox:previousInbox,activityHistory:previousHistory,...previousLedger}=before;
+  const {trackingInbox:latestInbox,activityHistory:latestHistory,...latestLedger}=latest.data||{};
   // A draft arriving through Shortcuts should not interrupt an ordinary edit.
-  if(latest.owner!==owner||JSON.stringify(previousLedger)!==JSON.stringify(latestLedger)){
-   throw Error('Your ledger changed. Refresh Saldo and review the latest transactions before saving again.');
+  if(latest.owner!==owner)throw Error('The signed-in account changed. Reload Saldo.');
+  if(JSON.stringify(previousLedger)!==JSON.stringify(latestLedger)){
+   throw Object.assign(Error('Your ledger changed. Refresh Saldo and review the latest transactions before saving again.'),{status:409});
   }
   if(latestInbox===undefined)delete data.trackingInbox;
   else data.trackingInbox=latestInbox;
   saved=await accountRequest({action:'save',owner,version:latest.version,data});
  }
+ if(Array.isArray(saved.activityHistory))data.activityHistory=saved.activityHistory;
  window.saldoAccount={owner,version:saved.version,data};
 }
 const startup=element('startup'),startupStatus=element('startupStatus'),retryStartup=element('retryStartup');
@@ -71,10 +99,11 @@ function loadLedgerScript(name){
 async function start(){
  try{
   window.saldoAccount=await accountRequest();
-  for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import']){
+  for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import','ledger-enhancements','sync-recovery']){
    await loadLedgerScript(name);
   }
   showPage('ledger');
+  setLedgerSync('synced');
  }catch(err){
   if(err.status===401){showPage('sign-in');return}
   startupStatus.textContent='Saldo couldn’t load your ledger. Try again in a moment.';

@@ -41,7 +41,7 @@ function filterActivity(entries,{month,account,type,search,from,to,category},acc
   const categories=entriesById?spendingChanges(entry,entriesById).map(([name])=>name):[];
   if(category&&!categories.includes(category))return false;
   if(!terms.length)return true;
-  const text=[entry.description,entry.category,...categories,entry.reference,entry.date,accountNames.get(entry.account),accountNames.get(entry.to)].join(' ').toLowerCase();
+ const text=[entry.description,entry.category,...categories,entry.reference,entry.date,...(entry.tags||[]),window.saldoEnhancements?.merchant(entry.description),accountNames.get(entry.account),accountNames.get(entry.to)].join(' ').toLowerCase();
   return terms.every(term=>text.includes(term));
  }).sort((a,b)=>b.date.localeCompare(a.date));
 }
@@ -102,7 +102,9 @@ function renderActivity(){
   const timestamp=Date.parse(date+'T00:00:00Z');
   const dateLabel=date===currentDate?'Today':Number.isNaN(timestamp)?date:activityDate.format(timestamp);
   const dayHeading=newGroup?'<h3 class="transaction-date"><time datetime="'+escapeText(date)+'">'+escapeText(dateLabel)+'</time></h3>':'';
-  return dayHeading+'<div class="row transaction"><span>'+escapeText(entry.description)+'<em>'+escapeText(detail)+'</em></span><b class="transaction-value '+kind+'">'+escapeText(value)+'</b><button type="button" class="light" data-edit="'+escapeText(entry.id)+'" aria-label="'+escapeText('Edit '+entry.description)+'">Edit</button></div>';
+  const tags=(entry.tags||[]).join(' · ');
+  const title=window.saldoEnhancements?.merchant(entry.description)||entry.description;
+  return dayHeading+'<div class="row transaction"><span>'+escapeText(title)+'<em>'+escapeText([detail,tags].filter(Boolean).join(' · '))+'</em></span><b class="transaction-value '+kind+'">'+escapeText(value)+'</b><button type="button" class="light" data-edit="'+escapeText(entry.id)+'" aria-label="'+escapeText('Edit '+title)+'">Edit</button></div>';
  }).join('')||hint(filtersApplied?'No transactions match these filters.':allDates?'Add a transaction to start your history.':'No transactions for the reporting month.');
  $('undoEdit').hidden=!undo||undo.version!==window.saldoAccount.version;
 }
@@ -310,9 +312,12 @@ function openForm(kind){
  if(kind==='entry')fields+=label('Type',select('kind',['Expense','Income','Transfer'].map(k=>[k,k])))+'<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+label('Date',input('date','type="date" value="'+today()+'"'))+label('Amount (PHP)',input('amount','type="number" step=".01" min=".01"'))+label('Description',input('desc','maxlength="140"'))+'<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
  if(kind==='csv')fields+=hint('Choose a UTF-8 CSV with columns date,description,amount,category. Use YYYY-MM-DD dates and negative amounts for expenses. Review possible transfers and duplicates after import. Matching imported rows are skipped.')+label('CSV file',input('file','type="file" accept=".csv,text/csv"'));
  $('fields').innerHTML=fields;$('save').textContent=kind==='csv'?'Import transactions':'Save';
- if(kind==='entry')$('kind').onchange=()=>{const transfer=$('kind').value==='Transfer';$('dest').hidden=!transfer;$('catField').hidden=transfer;$('cat').required=!transfer};
- dialog.showModal();
- if(kind==='entry')window.saldoTracking?.watchDraft($('desc'),$('cat'),()=>!editId&&$('kind').value==='Expense',$('kind'));
+ if(kind==='entry')$('kind').onchange=()=>{const transfer=$('kind').value==='Transfer';$('dest').hidden=!transfer;$('catField').hidden=transfer;window.saldoTracking?.updateCategoryVisibility($('cat'))};
+ window.saldoEnhancements?.showEditor(kind,dialog)??dialog.showModal();
+ if(kind==='entry'){
+  window.saldoTracking?.categoryDropdown($('cat'),{eligible:()=>$('kind').value!=='Transfer'});
+  window.saldoTracking?.watchDraft($('desc'),$('cat'),()=>!editId&&$('kind').value==='Expense',$('kind'));
+ }
 }
 function cents(raw){if(!/^-?\d+(\.\d{1,2})?$/.test(raw.trim()))throw Error('Enter an amount with up to two decimal places.');const n=Math.round(Number(raw)*100);if(!Number.isSafeInteger(n)||Math.abs(n)>1e13)throw Error('Amount exceeds the supported range.');return n}
 function parseCSV(text){
@@ -338,9 +343,11 @@ $('form').onsubmit=async ev=>{ev.preventDefault();$('save').disabled=true;
  const original=next.entries.find(entry=>entry.id===editId);
  if(original?.subscriptionId&&kind!=='Expense')throw Error('A recorded subscription renewal must stay an expense.');
  window.saldoTransactionTools?.applyDraft(record,next,editId);
+ if($('rememberMerchant')?.checked&&window.saldoTracking?.canLearn(original,record))window.saldoTracking.rememberCategory(next,record);
  if(editId){oldEntries=structuredClone(next.entries);const existing=next.entries.find(e=>e.id===editId);if(!existing)throw Error('Entry no longer exists.');if(existing.link&&(record.account!==existing.account||record.amount!==existing.amount||record.to||record.date!==existing.date)){const other=next.entries.find(e=>e.id===existing.link);if(other)delete other.link;delete existing.link}Object.assign(existing,record)}else next.entries.unshift(record)}
  if(batch){const known=new Set([...next.ignored,...next.entries.map(e=>e.key)]);const fresh=batch.filter(e=>!known.has(e.key));if(!fresh.length)throw Error('All rows have already been imported.');next.entries.push(...fresh)}
  for(const e of next.entries)e.id??=crypto.randomUUID();await saveLedger(next);db=next;if(oldEntries)undo={version:window.saldoAccount.version,entries:oldEntries}});
- if(mode==='entry')$('month').value=$('date').value.slice(0,7);if(batch)$('month').value=batch.map(e=>e.date).sort().at(-1).slice(0,7);dialog.close();render()
+ if(mode==='entry'){$('month').value=$('date').value.slice(0,7);if(!editId)window.saldoEnhancements?.clearDraft()}
+ if(batch)$('month').value=batch.map(e=>e.date).sort().at(-1).slice(0,7);dialog.close();render()
  }catch(err){$('error').textContent=err.message}finally{$('save').disabled=false}};
 $('startLedger').onclick=$('newAccount').onclick=()=>openForm('account');$('newEntry').onclick=()=>openForm('entry');$('importBtn').onclick=()=>openForm('csv');$('close').onclick=()=>dialog.close();render();

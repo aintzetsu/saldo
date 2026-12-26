@@ -141,24 +141,48 @@
   $('planningBudgetDays').textContent = elapsed + ' of ' + days + ' days elapsed';
   $('planningBudgets').innerHTML = (db.categoryBudgets || []).filter(budget => budget.month === month).map(budget => {
    const spent = spending.get(categoryIdentity(budget.category)) || 0;
-   const left = budget.limit-spent;
-   const pace = Math.round(budget.limit*elapsed/days);
+   const carried = budgetCarryIn(db,budget);
+   const limit = budget.limit+carried;
+   const left = limit-spent;
+   const pace = Math.round(limit*elapsed/days);
    const paceNote = spent > pace ? money(spent-pace) + ' ahead of budget pace' : money(pace-spent) + ' within budget pace';
    return '<div class="planning-meter" aria-label="' + escapeText(budget.category) + '">' +
-    editableRow(budget.category,money(spent)+' spent of '+money(budget.limit),
+    editableRow(budget.category,money(spent)+' spent of '+money(limit)+(carried?' · '+money(carried)+' carried over':''),
      money(Math.abs(left))+(left < 0 ? ' over budget' : ' left'),'Edit','edit-budget',budget.category) +
-    '<progress max="' + budget.limit + '" value="' + Math.max(0,Math.min(spent,budget.limit)) +
+    '<progress max="' + limit + '" value="' + Math.max(0,Math.min(spent,limit)) +
     '" aria-label="' + escapeText(budget.category+' budget used') + '"></progress><p class="card-note">' + escapeText(paceNote) + '</p></div>';
   }).join('') || hint('Add a category budget to compare this month’s spending with your limit.');
  }
 
+ function budgetCarryIn(state,budget) {
+  const category=categoryIdentity(budget.category);
+  const prior=(state.categoryBudgets||[]).filter(item=>categoryIdentity(item.category)===category&&item.month<budget.month)
+   .sort((a,b)=>a.month.localeCompare(b.month));
+  let carry=0,previous='';
+  function nextMonth(month){
+   const stamp=new Date(month+'-01T00:00:00Z');
+   stamp.setUTCMonth(stamp.getUTCMonth()+1);
+   return iso(stamp).slice(0,7);
+  }
+  for(const item of prior){
+   const spent=[...summarizeMonth(state.entries,item.month).categories].reduce((sum,[name,amount])=>
+    sum+(categoryIdentity(name)===category?amount:0),0);
+   carry=item.rollover?Math.max(0,item.limit+(previous&&nextMonth(previous)===item.month?carry:0)-Math.max(0,spent)):0;
+   previous=item.month;
+  }
+  return previous&&nextMonth(previous)===budget.month?carry:0;
+ }
+
  function renderGoals() {
-  $('planningGoals').innerHTML = (db.savingsGoals || []).map(goal =>
-   '<div class="planning-meter" aria-label="' + escapeText(goal.name) + '">' +
-   editableRow(goal.name,money(goal.saved)+' saved'+(goal.due ? ' · Target date '+showDate(goal.due) : ''),
+  $('planningGoals').innerHTML = (db.savingsGoals || []).map(goal => {
+   const linked=db.entries.reduce((total,entry)=>total+(entry.savingsGoalId===goal.id&&entry.to&&entry.amount<0?-entry.amount:0),0);
+   const saved=goal.saved+linked;
+   return '<div class="planning-meter" aria-label="' + escapeText(goal.name) + '">' +
+   editableRow(goal.name,money(saved)+' saved'+(linked?' · '+money(linked)+' from linked transfers':'')+(goal.due ? ' · Target date '+showDate(goal.due) : ''),
     money(goal.target),'Edit','edit-goal',goal.id) +
-   '<progress max="' + goal.target + '" value="' + Math.min(goal.saved,goal.target) + '" aria-label="' +
-   escapeText(goal.name+' savings progress') + '"></progress></div>').join('') ||
+   '<progress max="' + goal.target + '" value="' + Math.min(saved,goal.target) + '" aria-label="' +
+   escapeText(goal.name+' savings progress') + '"></progress></div>';
+  }).join('') ||
    hint('Set a target for your next savings goal.');
  }
 
@@ -189,10 +213,12 @@
 
  function editBill(id) {
   const bill = (db.plannedBills || []).find(item => item.id === id);
+  const accounts=db.accounts.filter(account=>!account.archived||account.id===bill?.account);
   popup(bill ? 'Edit one-time bill' : 'Add one-time bill',
    label('Bill name',input('planBillName','maxlength="80"')) +
    label('Due date',dateInput('planBillDate')) +
    label('Amount (PHP)',amountInput('planBillAmount')) +
+   label('Pay from',select('planBillAccount',[['','Choose later'],...accounts.map(account=>[account.id,account.name])])) +
    (bill ? '<label><input id="planBillPaid" type="checkbox">Already paid</label>'+removeInput : ''), state => {
     state.plannedBills ??= [];
     if (bill && $('planRemove').checked) {
@@ -203,6 +229,11 @@
     const amount = cents($('planBillAmount').value);
     if (!goodText(name,80) || !goodDate(date) || !goodMoney(amount,1)) throw Error('Enter a bill name, date, and positive amount.');
     const record = {id:bill?.id || crypto.randomUUID(),name,date,amount,paid:Boolean($('planBillPaid')?.checked)};
+    const account=$('planBillAccount').value;
+    if(account){
+     if(!state.accounts.some(item=>item.id===account&&(!item.archived||account===bill?.account)))throw Error('Choose an active account.');
+     record.account=account;
+    }
     state.plannedBills = state.plannedBills.filter(item => item.id !== record.id);
     state.plannedBills.push(record);
    });
@@ -211,6 +242,7 @@
   if (bill) {
    $('planBillAmount').value = bill.amount/100;
    $('planBillPaid').checked = Boolean(bill.paid);
+   $('planBillAccount').value=accounts.some(account=>account.id===bill.account)?bill.account:'';
   }
  }
 
@@ -240,14 +272,16 @@
   popup(record ? 'Edit category budget' : 'Add category budget',
    label('Category',input('planCategory','maxlength="60" list="planCategories"') +
     '<datalist id="planCategories">' + options(suggested.filter(Boolean).map(item => [item,item])) + '</datalist>') +
-   label('Monthly limit (PHP)',amountInput('planBudgetLimit')) + (record ? removeInput : ''),state => {
+   label('Monthly limit (PHP)',amountInput('planBudgetLimit')) +
+   '<label class="check-control"><input type="checkbox" id="planRollover">Carry unused budget into next month</label>' +
+   (record ? removeInput : ''),state => {
     state.categoryBudgets ??= [];
     const oldKey = record ? budgetKey(record) : null;
     if (record && $('planRemove').checked) {
      state.categoryBudgets = state.categoryBudgets.filter(budget => budgetKey(budget) !== oldKey);
      return;
     }
-    const item = {month,category:$('planCategory').value.trim(),limit:cents($('planBudgetLimit').value)};
+    const item = {month,category:$('planCategory').value.trim(),limit:cents($('planBudgetLimit').value),rollover:$('planRollover').checked};
     if (!goodMonth(month) || !goodText(item.category,60) || !goodMoney(item.limit,1)) throw Error('Enter a category and a positive budget limit.');
     const key = budgetKey(item);
     if (key !== oldKey && state.categoryBudgets.some(budget => budgetKey(budget) === key)) {
@@ -259,6 +293,7 @@
   if (record) {
    $('planCategory').value = record.category;
    $('planBudgetLimit').value = record.limit/100;
+   $('planRollover').checked = Boolean(record.rollover);
   }
  }
 
@@ -346,7 +381,7 @@
     (item.due === '' || goodDate(item.due)),item => item.id) &&
    validList(state.plannedBills,item => Boolean(item) && goodId(item.id) &&
     goodText(item.name,80) && goodDate(item.date) && goodMoney(item.amount,1) &&
-    typeof item.paid === 'boolean',item => item.id) &&
+    typeof item.paid === 'boolean' && (item.account===undefined||goodId(item.account)),item => item.id) &&
    validList(linked,entry => goodId(entry.subscriptionId) && goodDate(entry.renewalDate),
     entry => renewalKey(entry.subscriptionId,entry.renewalDate)) &&
    (plan === undefined || Boolean(plan) && goodDate(plan.date) && goodMoney(plan.income,0));
@@ -362,7 +397,7 @@
   if (source.paydayPlan && !target.paydayPlan) target.paydayPlan = source.paydayPlan;
  }
 
- window.saldoPlanningTools = {validateBackup:validatePlanningBackup,mergeBackup:mergePlanningBackup};
+ window.saldoPlanningTools = {validateBackup:validatePlanningBackup,mergeBackup:mergePlanningBackup,dueItems};
  host.addEventListener('click',dispatch);
  $('calendar').addEventListener('click',dispatch);
  $('planningBudgetMonth').onchange = () => {

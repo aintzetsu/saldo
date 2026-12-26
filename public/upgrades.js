@@ -10,6 +10,8 @@ $('entries').onclick=e=>{
  const entry=db.entries.find(x=>x.id===id);openForm('entry');editId=id;
  $('title').textContent='Edit transaction';$('kind').value=entry.to?'Transfer':entry.amount>0?'Income':'Expense';$('kind').onchange();
  $('acct').value=entry.account;if(entry.to)$('to').value=entry.to;$('date').value=entry.date;$('desc').value=entry.description;$('cat').value=entry.category;
+ window.saldoTracking?.refreshCategory($('cat'));
+ window.saldoTracking?.offerCategoryRule(entry);
  $('amount').value=Math.abs(entry.amount)/100;receiptFields(entry.reference);
  if(entry.link)$('fields').insertAdjacentHTML('beforeend',hint('Changing the account, date, amount, or transfer type will release the matched pair for review.'));
 };

@@ -8,6 +8,7 @@
   '<div class="actions"><button type="button" class="light" id="inboxRefresh">Refresh inbox</button>'+
   '<button type="button" class="light" id="inboxSettings">iPhone capture</button></div></div>'+
   '<p class="card-note" id="inboxCaptureStatus"></p>'+
+  '<details id="captureHealth" hidden><summary>Capture health</summary><div id="captureHealthRows"></div></details>'+
   '<p class="card-note" id="inboxNotice" role="status"></p>'+
   '<div id="inboxPending"></div>'+
   '<details id="inboxHistory" hidden><summary>Recently reviewed</summary><div id="inboxReviewed"></div></details>';
@@ -39,6 +40,7 @@
  const hasMoney=value=>Number.isSafeInteger(value)&&value!==0;
  const showAmount=value=>hasMoney(value)?money(value):'Amount needed';
  const showDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value:'Date needed';
+ const selectedDrafts=new Set();
  let busy=false;
  let refreshing=false;
 
@@ -49,9 +51,15 @@
  async function request(action,fields={}){
   return withLedgerLock(async()=>{
    const body=action?{action,...fields,version:window.saldoAccount.version}:undefined;
-   const response=await inboxRequest(body);
-   acceptInboxSnapshot(response);
-   return response;
+   if(action&&action!=='inboxTest')setLedgerSync('saving');
+   try{
+    const response=await inboxRequest(body);
+    acceptInboxSnapshot(response);
+    return response;
+   }catch(error){
+    if(action&&action!=='inboxTest')setLedgerSync('failed');
+    throw error;
+   }
   });
  }
 
@@ -77,6 +85,8 @@
 
  function showEditor(title,contents,actions,submit){
   $('inboxEditorTitle').textContent=title;
+  $('inboxEditorTitle').ontouchstart=$('inboxEditorTitle').ontouchend=null;
+  $('inboxEditorFields').oninput=null;
   $('inboxEditorFields').innerHTML=contents;
   $('inboxEditorActions').innerHTML=actions;
   $('inboxEditorError').textContent='';
@@ -102,6 +112,7 @@
  function row(item,pending){
   const line=[showDate(item.date),accountName(item.accountId),showAmount(item.amount)].join(' · ');
   return '<div class="row inbox-item">'+
+   (pending?'<label class="check-control"><input type="checkbox" data-select-draft="'+escapeText(item.id)+'" aria-label="Select '+escapeText(item.description)+'"'+(selectedDrafts.has(item.id)?' checked':'')+'></label>':'')+
    '<span>'+escapeText(item.description||'Transaction alert')+'<em>'+escapeText(line)+'</em>'+
    (item.reason&&pending?'<em>'+escapeText(item.reason)+'</em>':'')+'</span>'+
    (pending?'<button type="button" class="light" data-inbox-review="'+escapeText(item.id)+'">Review</button>':
@@ -116,11 +127,22 @@
   const items=itemRows();
   const pending=items.filter(item=>item.status==='pending');
   const recent=items.filter(item=>item.status!=='pending').slice(0,8);
+  const pendingIds=new Set(pending.map(item=>item.id));
+  for(const id of selectedDrafts)if(!pendingIds.has(id))selectedDrafts.delete(id);
   $('inboxPending').innerHTML=pending.length
-   ?'<p class="card-note">'+pending.length+' '+(pending.length===1?'draft':'drafts')+' to review</p>'+pending.map(item=>row(item,true)).join('')
+   ?'<p class="card-note">'+pending.length+' '+(pending.length===1?'draft':'drafts')+' to review</p>'+
+    '<div class="actions"><button type="button" class="light" id="inboxSelect">Select up to 100</button>'+
+    '<button type="button" class="light" id="inboxBatch"'+(selectedDrafts.size?'':' disabled')+'>Review selected ('+selectedDrafts.size+')</button></div>'+
+    pending.map(item=>row(item,true)).join('')
    :hint('No drafts to review.');
   $('inboxHistory').hidden=!recent.length;
   $('inboxReviewed').innerHTML=recent.map(item=>row(item,false)).join('');
+  $('captureHealth').hidden=!sources.length;
+  const healthNames={saved:'Saved',pending:'Needs review',duplicate:'Duplicate',rejected:'Rejected'};
+  $('captureHealthRows').innerHTML=sources.map((source,index)=>'<div class="row"><span>'+escapeText(source.label)+
+   '<em>'+escapeText(accountName(source.accountId)+' · '+(source.health?
+    (healthNames[source.health.status]||'Received')+' · '+new Date(source.health.at).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):
+    'Waiting for first alert'))+'</em></span><button type="button" class="light" data-test-capture="'+index+'">Test capture</button></div>').join('');
  }
 
  function showKey(key,sender){
@@ -135,9 +157,11 @@
    '<li>Add an <strong>Authorization</strong> header. Enter <strong>Bearer</strong>, a space, and the capture key.</li>'+
    '<li>Choose a <strong>JSON</strong> request body. Set <strong>action</strong> to <strong>inboxCapture</strong> and <strong>text</strong> to the transaction message from the automation input.'+
    (sender?' Set <strong>sender</strong> to <strong>'+escapeText(sender)+'</strong> after selecting and filtering the matching app or sender.':'')+'</li>'+
-   '<li>Run a test alert, then open Saldo and refresh the Activity Inbox.</li></ol>'+
+   '<li>For a dry run from Shortcuts, add a Boolean JSON field named <strong>test</strong> set to true. Run a sample, then remove that field to start collecting drafts.</li>'+
+   '<li>Open Saldo and refresh the Activity Inbox after your first real alert.</li></ol>'+
    '<p class="card-note">Keep the key in your personal shortcut. If the bank app does not provide transaction text, try an SMS or email trigger. You can also share receipt text manually.</p>',
    '<button type="button" class="light" id="copyInboxKey">Copy capture key</button>'+
+    '<button type="button" class="light" id="copyInboxAuth">Copy Authorization value</button>'+
     '<button type="button" class="light" id="copyInboxEndpoint">Copy endpoint</button>'+
     '<button type="button" id="finishInboxKey">Done</button>');
   const field=$('inboxCaptureKey'),endpoint=$('inboxCaptureEndpoint');
@@ -153,6 +177,10 @@
    }
   };
   $('copyInboxKey').onclick=()=>copy(field,'Capture key copied.');
+  $('copyInboxAuth').onclick=async()=>{
+   try{await navigator.clipboard.writeText('Bearer '+key);$('inboxEditorError').textContent='Authorization value copied.'}
+   catch{field.select();$('inboxEditorError').textContent='Copy the key and add Bearer followed by a space.'}
+  };
   $('copyInboxEndpoint').onclick=()=>copy(endpoint,'Endpoint copied.');
   $('finishInboxKey').onclick=showSources;
   field.focus();
@@ -169,16 +197,20 @@
  function showSources(){
   const sources=captureSources();
   showEditor('iPhone capture',
-   '<p>Connect each bank or wallet to its own Saldo account. New sources start in review mode.</p>'+
+   '<ol class="inbox-instructions"><li>Add a bank source and link its Saldo account.</li><li>Copy the key and set up the matching Shortcuts trigger.</li><li>Test capture, then check the first real alert in the Inbox.</li></ol>'+
    (sources.length?sources.map((source,index)=>
     '<div class="row inbox-item"><span>'+escapeText(source.label)+'<em>'+
     escapeText(accountName(source.accountId)+' · '+(source.autoSave?'Auto-save enabled':'Review alerts'))+
-    '</em></span><button type="button" class="light" data-source-index="'+index+'">Edit</button></div>').join(''):
+    '</em></span><div class="actions"><button type="button" class="light" data-source-test="'+index+'">Test capture</button>'+
+    '<button type="button" class="light" data-source-index="'+index+'">Edit</button></div></div>').join(''):
     hint('No capture sources connected.')),
    '<button type="button" id="addCaptureSource">Add capture source</button>');
   $('addCaptureSource').onclick=()=>showSetup(null);
   $('inboxEditorFields').querySelectorAll('[data-source-index]').forEach(button=>{
    button.onclick=()=>showSetup(sources[Number(button.dataset.sourceIndex)]);
+  });
+  $('inboxEditorFields').querySelectorAll('[data-source-test]').forEach(button=>{
+   button.onclick=()=>testCapture(sources[Number(button.dataset.sourceTest)]);
   });
  }
 
@@ -197,6 +229,7 @@
    '<p>Choose where transactions from this bank or wallet should go.</p>'+
    '<label>Source name<input id="inboxSourceLabel" maxlength="80" list="captureSourceNames" placeholder="e.g. GCash" required></label>'+
    '<datalist id="captureSourceNames"><option value="GCash"><option value="MariBank"><option value="UnionBank"></datalist>'+
+   '<label>Alert format'+select('captureProvider',[['generic','Other bank or wallet'],['gcash','GCash'],['maribank','MariBank'],['unionbank','UnionBank']])+'</label>'+
    '<label>Account'+select('inboxSourceAccount',accounts.map(account=>[account.id,account.name]))+'</label>'+
    '<label>App or sender label<input id="inboxSourceSender" type="text" maxlength="100" placeholder="Label used in the shortcut" autocomplete="off"></label>'+
    '<label class="check-control"><input type="checkbox" id="inboxSourceAuto">Auto-save clear matches from this source</label>'+
@@ -209,6 +242,11 @@
    ()=>configure(false));
   const label=$('inboxSourceLabel'),account=$('inboxSourceAccount'),auto=$('inboxSourceAuto'),sender=$('inboxSourceSender');
   label.value=source?.label||'';
+  $('captureProvider').value=source?.provider||'generic';
+  label.onchange=()=>{
+   const name=label.value.trim().toLowerCase();
+   if(!source&&['gcash','maribank','unionbank'].includes(name))$('captureProvider').value=name;
+  };
   sender.value=source?.sender||'';
   if(accounts.some(item=>item.id===source?.accountId))account.value=source.accountId;
   else if(source)account.selectedIndex=-1;
@@ -228,7 +266,7 @@
     sender.focus();
     return;
    }
-   submitEditor('inboxConfigure',{sourceId:source?.id??null,label:label.value.trim(),accountId:account.value,sender:sender.value.trim(),autoSave:auto.checked,rotate},
+   submitEditor('inboxConfigure',{sourceId:source?.id??null,label:label.value.trim(),accountId:account.value,sender:sender.value.trim(),autoSave:auto.checked,provider:$('captureProvider').value,rotate},
     'iPhone capture settings saved.',response=>{
      if(response.captureKey)showKey(response.captureKey,sender.value.trim());
      else showSources();
@@ -243,10 +281,18 @@
 
  function showReview(item){
   const accounts=activeAccounts();
+  const pending=itemRows().filter(draft=>draft.status==='pending');
+  const index=pending.findIndex(draft=>draft.id===item.id);
+  const continueReview=()=>{
+   const remaining=itemRows().filter(draft=>draft.status==='pending');
+   const next=remaining[index]||remaining.at(-1);
+   if(next)showReview(next);
+   else editor.close();
+  };
   if(!accounts.length){
    showEditor('Review transaction draft',hint('Add an active account before saving drafts.'),
     '<button type="button" class="light" id="inboxDismissDraft">Dismiss draft</button>');
-   $('inboxDismissDraft').onclick=()=>submitEditor('inboxReview',{id:item.id,decision:'dismiss'},'Draft dismissed.');
+   $('inboxDismissDraft').onclick=()=>submitEditor('inboxReview',{id:item.id,decision:'dismiss'},'Draft dismissed.',continueReview);
    return;
   }
   const matchId=item.duplicateOf||item.transferOf;
@@ -264,10 +310,13 @@
    '<p class="card-note">Use a negative amount for money out and a positive amount for money in.</p>'+
    '<label>Reference<input id="inboxReviewReference" maxlength="100"></label>'+
    '<label>Category<input id="inboxReviewCategory" maxlength="60"></label>'+
+   '<label class="check-control" id="inboxRememberLabel" hidden><input id="inboxRememberCategory" type="checkbox">Use this category for future expenses with the same description</label>'+
    (needsConfirmation?'<label class="check-control"><input type="checkbox" id="inboxSaveSeparate">Save separately from the suggested match</label>':''),
    '<button type="submit">Save transaction</button>'+
    (matchId?'<button type="button" class="light" id="inboxMatchDraft">'+matchLabel+'</button>':'')+
-   '<button type="button" class="light" id="inboxDismissDraft">Dismiss draft</button>',
+   '<button type="button" class="light" id="inboxDismissDraft">Dismiss draft</button>'+
+   '<button type="button" class="light" id="previousDraft"'+(index>0?'':' disabled')+'>Previous draft</button>'+
+   '<button type="button" class="light" id="nextDraft"'+(index+1<pending.length?'':' disabled')+'>Next draft</button>',
    ()=>review('save'));
   if(accounts.some(account=>account.id===item.accountId))$('inboxReviewAccount').value=item.accountId;
   $('inboxReviewDescription').value=item.description||'';
@@ -275,7 +324,34 @@
   $('inboxReviewAmount').value=hasMoney(item.amount)?String(item.amount/100):'';
   $('inboxReviewReference').value=item.reference||'';
   $('inboxReviewCategory').value=item.category||'';
-  $('inboxDismissDraft').onclick=()=>submitEditor('inboxReview',{id:item.id,decision:'dismiss'},'Draft dismissed.');
+  window.saldoTracking?.categoryDropdown($('inboxReviewCategory'));
+  const fields=$('inboxEditorFields');
+  const refreshRemember=()=>{
+   const category=$('inboxReviewCategory').value.trim();
+   const description=$('inboxReviewDescription').value.trim();
+   const offered=Number($('inboxReviewAmount').value)<0&&description&&description.length<=100&&
+    category&&category.toLowerCase()!==(item.category||'Other').trim().toLowerCase();
+   $('inboxRememberLabel').hidden=!offered;
+   if(!offered)$('inboxRememberCategory').checked=false;
+  };
+  fields.oninput=refreshRemember;
+  refreshRemember();
+  const initial=()=>[...fields.querySelectorAll('input,select')].map(field=>field.type==='checkbox'?field.checked:field.value).join('\n');
+  const original=initial();
+  function move(direction){
+   const next=pending[index+direction];
+   if(!busy&&next&&(initial()===original||confirm('Discard unsaved draft edits?')))showReview(next);
+  }
+  $('previousDraft').onclick=()=>move(-1);
+  $('nextDraft').onclick=()=>move(1);
+  const title=$('inboxEditorTitle');
+  let startX,startY;
+  title.ontouchstart=event=>{startX=event.touches[0].clientX;startY=event.touches[0].clientY};
+  title.ontouchend=event=>{
+   const end=event.changedTouches[0], dx=end.clientX-startX;
+   if(Math.abs(dx)>60&&Math.abs(end.clientY-startY)<35)move(dx<0?1:-1);
+  };
+  $('inboxDismissDraft').onclick=()=>submitEditor('inboxReview',{id:item.id,decision:'dismiss'},'Draft dismissed.',continueReview);
   if(matchId)$('inboxMatchDraft').onclick=()=>review('match');
 
   function review(decision){
@@ -300,16 +376,67 @@
     amount,
     reference:$('inboxReviewReference').value.trim(),
     category:$('inboxReviewCategory').value.trim()||'Other',
+    rememberCategory:decision==='save'&&$('inboxRememberCategory').checked,
     allowPossibleDuplicate:Boolean($('inboxSaveSeparate')?.checked)
-   },decision==='match'?(item.duplicateOf?'Linked to the existing transaction.':'Transfer matched.'):'Transaction saved.');
+   },decision==='match'?(item.duplicateOf?'Linked to the existing transaction.':'Transfer matched.'):'Transaction saved.',continueReview);
   }
  }
 
  $('inboxPending').onclick=event=>{
+  if(event.target.closest('#inboxSelect')){
+   if(selectedDrafts.size)selectedDrafts.clear();
+   else for(const draft of itemRows().filter(item=>item.status==='pending').slice(0,100))selectedDrafts.add(draft.id);
+   renderInbox();
+   return;
+  }
+  if(event.target.closest('#inboxBatch')&&selectedDrafts.size){
+   showEditor('Review selected drafts',
+    '<p>'+selectedDrafts.size+' drafts selected.</p>'+
+    label('Action',select('batchDecision',[['category','Set category'],['dismiss','Dismiss drafts']]))+
+    '<div id="batchCategoryFields">'+label('Category','<input id="batchCategory" maxlength="60" required>')+'</div>',
+    '<button type="submit">Apply to selected drafts</button>',
+    ()=>submitEditor('inboxBatch',{ids:[...selectedDrafts],decision:$('batchDecision').value,category:$('batchCategory').value},
+     'Selected drafts updated.',()=>{selectedDrafts.clear();editor.close();renderInbox()}));
+   window.saldoTracking?.categoryDropdown($('batchCategory'),{eligible:()=>$('batchDecision').value==='category'});
+   $('batchDecision').onchange=()=>{
+    $('batchCategoryFields').hidden=$('batchDecision').value!=='category';
+    window.saldoTracking?.updateCategoryVisibility($('batchCategory'));
+   };
+   return;
+  }
   const button=event.target.closest('[data-inbox-review]');
   const item=button&&itemRows().find(item=>item.id===button.dataset.inboxReview&&item.status==='pending');
   if(item)showReview(item);
  };
+ $('inboxPending').onchange=event=>{
+  const field=event.target.closest('[data-select-draft]');
+  if(!field)return;
+  if(field.checked&&selectedDrafts.size===100){field.checked=false;notice.textContent='Select up to 100 drafts at a time.';return}
+  if(field.checked)selectedDrafts.add(field.dataset.selectDraft);
+  else selectedDrafts.delete(field.dataset.selectDraft);
+  const button=$('inboxBatch');
+  button.textContent='Review selected ('+selectedDrafts.size+')';
+  button.disabled=!selectedDrafts.size;
+ };
+ $('captureHealthRows').onclick=event=>{
+  const button=event.target.closest('[data-test-capture]');
+  if(!button)return;
+  const source=captureSources()[Number(button.dataset.testCapture)];
+  if(source)testCapture(source);
+ };
+ function testCapture(source){
+  showEditor('Test '+source.label,
+   '<p>Check how Saldo reads an alert. This test does not create a draft or transaction.</p>'+
+   '<label>Sample alert<textarea id="captureTestText" maxlength="4000" required></textarea></label>'+
+   '<p id="captureTestResult" role="status"></p>',
+   '<button type="submit">Analyze sample</button>',
+   ()=>submitEditor('inboxTest',{sourceId:source.id,text:$('captureTestText').value},'Sample tested.',response=>{
+    const result=response.test;
+    $('captureTestResult').textContent=[accountName(result.accountId),result.description,showAmount(result.amount),showDate(result.date)].join(' · ')+
+     (result.reliable?' · Complete alert format':'. '+result.reason);
+   }));
+  $('captureTestText').value='Amount paid: PHP 125.00\nPaid to: Sample Store\nDate: '+today()+'\nRef. No: SAMPLE123456';
+ }
  $('inboxSettings').onclick=showSources;
 
  async function refresh(announce=true){

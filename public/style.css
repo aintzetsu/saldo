@@ -468,3 +468,33 @@ dialog { background: var(--surface); }
 #activityInbox :is(code, pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inbox-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); gap: 12px; }
 .inbox-instructions { font-size: .875rem; line-height: 1.55; padding-inline-start: 20px; }
+#ledgerInsights { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+#activityEditor:empty { display: none; }
+#activityWorkspace:has(.inline-editor[open]) { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(290px,1fr); gap: 16px; align-items: start; }
+dialog.inline-editor { position: static; inset: auto; width: 100%; max-width: none; margin: 0; }
+#inboxEditorTitle { touch-action: pan-y; }
+#ledgerSyncStatus { margin-top: 8px; }
+#reviewUnsaved { margin-bottom: 12px; }
+.sync-versions {
+ min-width: 0; padding: 12px; margin: 0 0 12px; border: 1px solid currentColor;
+ border-radius: 10px; overflow-wrap: anywhere;
+}
+.sync-versions .card-note { margin: 4px 0 8px; }
+#mobileQuickExpense { display: none; }
+@media (max-width: 920px) {
+ body:has(#overview:not([hidden])) .ledger-nav {
+  position: fixed; z-index: 3; inset: auto 0 0; padding: 5px 10px max(5px,env(safe-area-inset-bottom));
+  background: #12362b; border-top: 1px solid #668475;
+ }
+ #ledgerInsights { grid-template-columns: minmax(0,1fr); }
+ #quick { display: none; }
+ #mobileQuickExpense:not([hidden]) {
+  display: block; position: fixed; z-index: 2; right: 14px;
+  bottom: calc(62px + env(safe-area-inset-bottom)); min-height: 44px;
+  box-shadow: 0 4px 16px #122e2550;
+ }
+ #overview { padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 1079px) {
+ #activityWorkspace:has(.inline-editor[open]) { grid-template-columns: minmax(0,1fr); }
+}

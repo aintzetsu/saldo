@@ -2,10 +2,11 @@
 
 (() => {
  const normalize=value=>String(value??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+ const ruleKey=rule=>JSON.stringify([Boolean(rule.exact),normalize(rule.match)]);
  const limit=50;
 
  function buildSuggester(state){
-  const rules=[...(state.trackingRules||[])].sort((a,b)=>b.match.length-a.match.length);
+  const rules=[...(state.trackingRules||[])].sort((a,b)=>Number(Boolean(b.exact))-Number(Boolean(a.exact))||b.match.length-a.match.length);
   const history=new Map();
   for(const entry of state.entries){
    if(entry.amount>=0||entry.to||entry.link||entry.refundOf||entry.splits?.length||entry.subscriptionId)continue;
@@ -20,11 +21,89 @@
   return description=>{
    const value=normalize(description);
    if(!value)return null;
-   const rule=rules.find(item=>value.includes(normalize(item.match)));
+   const rule=rules.find(item=>item.exact?value===normalize(item.match):value.includes(normalize(item.match)));
    if(rule)return {category:rule.category,source:'rule'};
    const observation=history.get(value);
    return observation?.count>=2&&!observation.conflict?{category:observation.category,source:'history'}:null;
   };
+ }
+
+ const categoryPickers=new WeakMap();
+ function categoryDropdown(field,{eligible=()=>true}={}){
+  const fieldLabel=field.closest('label');
+  const builtIns=['Food','Groceries','Transport','Bills','Shopping','Health','Housing','Entertainment','Salary','Other'];
+  const categories=new Map();
+  for(const raw of [field.value,...builtIns,...db.entries.flatMap(entry=>[entry.category,...(entry.splits||[]).map(split=>split.category)]),
+   ...(db.trackingRules||[]).map(rule=>rule.category),...(db.categoryBudgets||[]).map(budget=>budget.category)]){
+   const value=typeof raw==='string'?raw.trim():'';
+   if(value&&!categories.has(normalize(value)))categories.set(normalize(value),value);
+  }
+  const choice=document.createElement('select');
+  choice.id=field.id+'Choice';
+  for(const value of [...categories.values()].sort((a,b)=>a.localeCompare(b)))choice.add(new Option(value,value));
+  choice.add(new Option('Add a custom category…',''));
+  const custom=document.createElement('label');
+  custom.textContent='Custom category';
+  fieldLabel.append(choice);
+  custom.append(field);
+  fieldLabel.after(custom);
+  const display=()=>{
+   custom.hidden=Boolean(choice.value);
+   field.required=!custom.hidden&&eligible();
+  };
+  function refresh(){
+   const value=field.value.trim();
+   if(value&&![...choice.options].some(option=>option.value===value)){
+    choice.add(new Option(value,value),choice.options.length-1);
+   }
+   choice.value=value||'Other';
+   if(!value)field.value='Other';
+   display();
+  }
+  choice.onchange=()=>{
+   field.value=choice.value;
+   display();
+   field.dispatchEvent(new Event('input',{bubbles:true}));
+   if(!choice.value)field.focus();
+  };
+  categoryPickers.set(field,{refresh,display,fieldLabel});
+  refresh();
+ }
+ function refreshCategory(field){categoryPickers.get(field)?.refresh()}
+ function updateCategoryVisibility(field){categoryPickers.get(field)?.display()}
+ function canLearn(original,record){
+  return Boolean(original&&transactionType(original)==='expense'&&transactionType(record)==='expense'&&
+   !original.subscriptionId&&!original.splits?.length&&!record.splits?.length&&
+   normalize(original.category)!==normalize(record.category)&&record.description.trim().length<=100);
+ }
+ function rememberCategory(state,record){
+  const learned={match:record.description,category:record.category,exact:true};
+  const rules=(state.trackingRules||[]).filter(rule=>ruleKey(rule)!==ruleKey(learned));
+  rules.push(learned);
+  if(!validRules(rules))throw Error('The category rule could not be added. Check your category rules in Settings.');
+  state.trackingRules=rules;
+ }
+ function offerCategoryRule(original){
+  const fields=$('catField');
+  const id='rememberMerchant';
+  fields.insertAdjacentHTML('beforeend','<label class="check-control" hidden><input type="checkbox" id="'+id+'">Use this category for future expenses with the same description</label>');
+  const checkbox=$(id);
+  const refresh=()=>{
+   if(!checkbox.isConnected)return;
+   const enabled=$('kind').value==='Expense'&&!$('splitToggle')?.checked&&canLearn(original,{
+    amount:-1,category:$('cat').value,description:$('desc').value
+   })&&Boolean($('cat').value.trim()&&$('desc').value.trim());
+   checkbox.parentElement.hidden=!enabled;
+   if(!enabled)checkbox.checked=false;
+  };
+  const form=fields.closest('form');
+  form.addEventListener('input',refresh);
+  form.addEventListener('change',refresh);
+  dialog.addEventListener('close',()=>{
+   form.removeEventListener('input',refresh);
+   form.removeEventListener('change',refresh);
+  },{once:true});
+  refresh();
  }
 
  function watchDraft(description,category,eligible=()=>true,kind=null){
@@ -40,12 +119,13 @@
    if(changedByUser||!eligible())return;
    const match=suggest(description.value);
    category.value=match?.category||baseline;
+   refreshCategory(category);
    if(!match&&!suggestionText)return;
    if(!suggestionText){
     suggestionText=document.createElement('small');
     suggestionText.className='card-note';
     suggestionText.setAttribute('role','status');
-    category.closest('label').append(suggestionText);
+    (categoryPickers.get(category)?.fieldLabel||category.closest('label')).after(suggestionText);
    }
    suggestionText.textContent=match?(match.source==='rule'?'Filled by a category rule.':'Suggested from your ledger.'):'';
   };
@@ -59,17 +139,18 @@
   const keys=new Set();
   return rules.every(rule=>{
    if(!rule||typeof rule.match!=='string'||typeof rule.category!=='string'||!normalize(rule.match)||
-    !rule.category.trim()||rule.match.length>100||rule.category.length>60||keys.has(normalize(rule.match)))return false;
-   keys.add(normalize(rule.match));
+    !rule.category.trim()||rule.match.length>100||rule.category.length>60||keys.has(ruleKey(rule))||
+    (rule.exact!==undefined&&typeof rule.exact!=='boolean'))return false;
+   keys.add(ruleKey(rule));
    return true;
   });
  }
 
  function mergeRules(target,source){
   if(!source.trackingRules?.length)return;
-  const rules=new Map((target.trackingRules||[]).map(rule=>[normalize(rule.match),rule]));
+  const rules=new Map((target.trackingRules||[]).map(rule=>[ruleKey(rule),rule]));
   for(const rule of source.trackingRules){
-   const key=normalize(rule.match);
+   const key=ruleKey(rule);
    if(!rules.has(key)&&rules.size<limit)rules.set(key,rule);
   }
   target.trackingRules=[...rules.values()];
@@ -78,27 +159,30 @@
  function editRule(index){
   const rule=db.trackingRules?.[index];
   popup(rule?'Edit category rule':'Add category rule',
-   label('Description contains',input('trackingMatch','maxlength="100" placeholder="e.g. GrabFood"'))+
+   label('Description to match',input('trackingMatch','maxlength="100" placeholder="e.g. GrabFood"'))+
    label('Set category to',input('trackingCategory','maxlength="60" placeholder="e.g. Dining"'))+
+   '<label class="check-control"><input type="checkbox" id="trackingExact">Match the full description</label>'+
    (rule?'<label class="check-control"><input type="checkbox" id="removeTrackingRule">Remove this rule</label>':''),
    state=>{
     const list=[...(state.trackingRules||[])];
-    const old=rule?list.findIndex(item=>normalize(item.match)===normalize(rule.match)):-1;
+    const old=rule?list.findIndex(item=>ruleKey(item)===ruleKey(rule)):-1;
     if(rule&&old<0)throw Error('This rule was changed. Open it again.');
     if(old>=0)list.splice(old,1);
     if(!$('removeTrackingRule')?.checked){
-     list.push({match:$('trackingMatch').value.trim(),category:$('trackingCategory').value.trim()});
+     list.push({match:$('trackingMatch').value.trim(),category:$('trackingCategory').value.trim(),exact:$('trackingExact').checked});
      if(!validRules(list))throw Error('Enter a unique description and category. Saldo supports up to 50 rules.');
     }
     state.trackingRules=list;
    });
   $('trackingMatch').value=rule?.match||'';
   $('trackingCategory').value=rule?.category||'';
+  $('trackingExact').checked=rule?.exact===true;
+  categoryDropdown($('trackingCategory'));
  }
 
  function renderRules(){
   $('trackingRules').innerHTML=(db.trackingRules||[]).map((rule,index)=>
-   '<div class="row"><span>'+escapeText(rule.match)+'<em>'+escapeText(rule.category)+'</em></span>'+
+   '<div class="row"><span>'+escapeText(rule.match)+'<em>'+escapeText(rule.category)+(rule.exact?' · Exact description':'')+'</em></span>'+
    '<button type="button" class="light" data-tracking-rule="'+index+'">Edit</button></div>').join('')||
    hint('Add a rule for a merchant or description you see often.');
  }
@@ -154,7 +238,7 @@
   const button=event.target.closest('[data-tracking-rule]');
   if(button)editRule(Number(button.dataset.trackingRule));
  };
- window.saldoTracking={buildSuggester,watchDraft,validRules,mergeRules};
+ window.saldoTracking={buildSuggester,watchDraft,validRules,mergeRules,categoryDropdown,refreshCategory,updateCategoryVisibility,canLearn,rememberCategory,offerCategoryRule};
  const renderBeforeTracking=render;
  render=()=>{renderBeforeTracking();renderRules()};
  renderRules();
