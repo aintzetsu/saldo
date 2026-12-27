@@ -12,7 +12,8 @@ const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const lifetime=7*24*60*60;
 const cookie=(value,seconds)=>`__Host-saldo=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${seconds}`;
 async function fetchDoc(path){
- const r=await get(path,{access:'private',useCache:false});
+ // Request the original representation so its ETag works for conditional writes.
+ const r=await get(path,{access:'private',useCache:false,headers:{'Accept-Encoding':'identity'}});
  if(!r)return null;
  return {data:await new Response(r.stream).json(),version:r.blob.etag};
 }
@@ -62,7 +63,7 @@ export default async function handler(req,res){
   if(body.owner!==session.data.owner)return fail(409,'The signed-in account changed. Reload Saldo.');
   if(typeof body.version!=='string'||!body.version||!Array.isArray(body.data?.accounts)||!Array.isArray(body.data?.entries))return fail(400,'Invalid ledger.');
   const canonical=await fetchDoc(ledger);
-  if(!canonical||canonical.version!==body.version)return fail(409,'Your ledger changed on another device. Refresh Saldo before saving again.');
+  if(!canonical||canonical.version!==body.version)return fail(409,'The ledger changed before this save could finish. Try saving again.');
   const state=protectInboxSave(body.data,canonical.data);
   const activityHistory=recordActivity(canonical.data,state);
   const json=JSON.stringify(state);
@@ -70,7 +71,7 @@ export default async function handler(req,res){
   const saved=await put(ledger,json,{...privateBlob,allowOverwrite:true,ifMatch:body.version});
   return res.json({version:saved.etag,activityHistory});
  }catch(e){
-  if(e instanceof BlobPreconditionFailedError)return fail(409,'Your ledger changed on another device. Reload before saving again.');
+  if(e instanceof BlobPreconditionFailedError)return fail(409,'The ledger changed before this save could finish. Try saving again.');
   return fail(503,'Account storage is unavailable. Try again shortly.');
  }
 }
