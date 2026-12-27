@@ -1,0 +1,251 @@
+#activityFiltersToggle,
+#activityTypeShortcuts,
+.activity-row-icon { display: none; }
+
+#activityFilterOptions { display: contents; }
+
+@media (max-width: 730px) {
+ #overview[data-current-view="activity"] .report-toolbar {
+  margin-block: 12px 0;
+ }
+ #overview[data-current-view="activity"]:has(#activityRange option:checked:not([value="month"])) .report-toolbar { display: none; }
+ #overview[data-current-view="activity"] .report-toolbar .period {
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  border-radius: 14px;
+  font-size: .73rem;
+ }
+ #overview[data-current-view="activity"] .report-toolbar input {
+  border-radius: 0 13px 13px 0;
+  font-size: 1rem;
+ }
+
+ #overview[data-current-view="activity"] #activityInbox {
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--mobile-soft) 64%, var(--mobile-card));
+ }
+ #overview[data-current-view="activity"] #activityInbox .heading { gap: 5px; margin-bottom: 3px; }
+ #overview[data-current-view="activity"] #activityInbox .heading > .actions { width: auto; gap: 5px; }
+ #overview[data-current-view="activity"] #activityInbox .heading > .actions button { flex: 0 0 auto; }
+ #overview[data-current-view="activity"] #inboxSettings {
+  padding-inline: 8px;
+  font-size: .72rem;
+  color: var(--mobile-ink);
+  border-color: var(--mobile-line);
+  background: var(--mobile-card);
+ }
+ #overview[data-current-view="activity"] #inboxRefresh {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mobile-ink);
+  font-size: 0;
+ }
+ #inboxRefresh::before {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  transform: rotate(25deg);
+ }
+ #inboxRefresh::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-left: 1.5px solid currentColor;
+  border-top: 1.5px solid currentColor;
+  transform: translate(6px, -3px) rotate(169deg);
+ }
+ #activityInbox:has(#captureHealth[hidden]) #inboxCaptureStatus { display: none; }
+ #activityInbox #inboxPending .empty { padding-block: 0 3px; font-size: .79rem; }
+ #activityInbox #inboxPending .actions { margin-block: 5px; gap: 6px; }
+ #overview[data-current-view="activity"] #activityInbox .inbox-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+ #overview[data-current-view="activity"] #activityInbox .inbox-item:has(input[type="checkbox"]) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+ }
+ #activityInbox .inbox-item label { min-width: 36px; min-height: 44px; margin: 0; justify-content: center; }
+
+ #overview[data-current-view="activity"] [aria-labelledby="activity-title"] { padding: 14px; }
+ #overview[data-current-view="activity"] .activity-filters {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px 7px;
+  align-items: center;
+ }
+ #overview[data-current-view="activity"] .activity-filters > label:has(#activitySearch) {
+  position: relative;
+  display: block;
+  grid-column: auto;
+ }
+ .activity-search-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+ }
+ .activity-filters > label:has(#activitySearch)::before,
+ .activity-filters > label:has(#activitySearch)::after {
+  position: absolute;
+  content: "";
+  color: var(--mobile-ink);
+  pointer-events: none;
+ }
+ .activity-filters > label:has(#activitySearch)::before {
+  inset: 14px auto auto 12px;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+ }
+ .activity-filters > label:has(#activitySearch)::after {
+  inset: 25px auto auto 22px;
+  width: 6px;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+ }
+ #overview[data-current-view="activity"] #activitySearch {
+  padding-inline: 34px 8px;
+  background: var(--mobile-soft);
+  font-size: 1rem;
+  text-overflow: ellipsis;
+ }
+ #overview[data-current-view="activity"] :is(#activityFiltersToggle,#activityToolsToggle) {
+  color: var(--mobile-ink);
+  background: var(--mobile-card);
+  border-color: var(--mobile-line);
+ }
+ #overview[data-current-view="activity"] :is(#activityFiltersToggle,#activityToolsToggle)[aria-expanded="true"] {
+  background: var(--mobile-soft);
+ }
+ #overview[data-current-view="activity"] #activityFiltersToggle { display: block; white-space: nowrap; }
+ #overview[data-current-view="activity"] #activityFilterOptions {
+  display: none;
+ }
+ #overview[data-current-view="activity"] .activity-filters:has(#activityFiltersToggle[aria-expanded="true"]) #activityFilterOptions {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--mobile-line);
+  border-radius: 13px;
+ }
+ #overview[data-current-view="activity"] #activityFilterOptions > label { grid-column: auto; }
+ #overview[data-current-view="activity"] #activityFilterOptions > label:has(#activityType) { display: none; }
+ #overview[data-current-view="activity"] #activityTypeShortcuts {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: .64fr 1.06fr .85fr 1.08fr .98fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--mobile-soft);
+ }
+ #overview[data-current-view="activity"] #activityTypeShortcuts button {
+  padding: 0 1px;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--mobile-ink);
+  font-size: clamp(.61rem, 2.75vw, .75rem);
+  white-space: nowrap;
+ }
+ #overview[data-current-view="activity"] #activityTypeShortcuts button[aria-pressed="true"] {
+  color: #153624;
+  background: var(--mobile-accent, #d7ef96);
+  font-weight: 730;
+ }
+ #overview[data-current-view="activity"] .activity-meta {
+  min-height: 0;
+  margin: 12px 0 5px;
+ }
+ #overview[data-current-view="activity"] #activityCount { font-size: .76rem; }
+ #overview[data-current-view="activity"] #customActivityDates {
+  gap: 7px;
+  margin-top: 6px;
+ }
+ #overview[data-current-view="activity"] :has(> .activity-filters #activityFiltersToggle[aria-expanded="false"]) > #customActivityDates {
+  display: none;
+ }
+ #overview[data-current-view="activity"] #customActivityDates label {
+  min-width: 0;
+  flex: 1 1 80px;
+  margin: 0;
+ }
+
+ #overview[data-current-view="activity"] #entries .transaction-date {
+  margin-block: 8px 0;
+  padding: 6px 0;
+  border-bottom: 0;
+  color: var(--mobile-ink);
+  font-size: .71rem;
+  font-weight: 730;
+ }
+ #overview[data-current-view="activity"] #entries .transaction {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, auto) 44px;
+  gap: 6px;
+  padding-block: 5px;
+ }
+ #overview[data-current-view="activity"] .activity-row-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--mobile-soft);
+  color: var(--mobile-ink);
+ }
+ #overview[data-current-view="activity"] .activity-row-icon::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  background: linear-gradient(currentColor,currentColor) center / 6px 1.5px no-repeat;
+ }
+ #overview[data-current-view="activity"] :is([data-kind="income"],[data-kind="refund"]) .activity-row-icon::before {
+  border-radius: 50%;
+  background: linear-gradient(currentColor,currentColor) center / 7px 1.5px no-repeat,
+   linear-gradient(currentColor,currentColor) center / 1.5px 7px no-repeat;
+ }
+ #overview[data-current-view="activity"] [data-kind="transfer"] .activity-row-icon::before {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px 1.5px 0 0;
+  border-radius: 1px;
+  background: none;
+  transform: rotate(45deg);
+ }
+ #overview[data-current-view="activity"] #entries .transaction > span:not(.activity-row-icon) {
+  font-size: .87rem;
+  font-weight: 650;
+ }
+ #overview[data-current-view="activity"] #entries .transaction em { font-size: .72rem; font-weight: 400; }
+ #overview[data-current-view="activity"] #entries .transaction .transaction-value { max-width: 12ch; font-size: .82rem; }
+ #overview[data-current-view="activity"] #entries .transaction button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mobile-ink);
+  font-size: 0;
+ }
+ #overview[data-current-view="activity"] #entries .transaction button::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+ }
+}

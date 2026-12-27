@@ -1,0 +1,272 @@
+@media (max-width: 730px) {
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) {
+  --section-wash: #eef3e8;
+  --section-field: #f7f8f1;
+  --section-outline: #d5dfd0;
+  --section-action: #daefab;
+  --section-action-ink: #1a3625;
+  --section-progress: #477d50;
+ }
+ :root[data-theme="dark"] #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) {
+  --section-wash: #20362c;
+  --section-field: #14271f;
+  --section-outline: #3b594a;
+  --section-action: #d9f78e;
+  --section-progress: #b1d979;
+ }
+
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) article > .heading > h2 {
+  flex: 1 1 9rem;
+  font-weight: 730;
+  letter-spacing: -.035em;
+ }
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) article > .heading > button {
+  min-height: 44px;
+  padding-inline: 12px;
+ }
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) article > .heading > .light:hover:not(:disabled) {
+  background: var(--section-wash);
+ }
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details) > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--section-outline);
+  border-radius: 12px;
+  background: var(--section-field);
+  line-height: 1.35;
+ }
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details) > summary::-webkit-details-marker {
+  display: none;
+ }
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details) > summary::after {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  margin: -4px 1px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+ }
+ #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details)[open] > summary::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+ }
+
+ /* Accounts */
+ #overview[data-current-view="accounts"] .dashboard-grid article {
+  padding: 14px;
+ }
+ #overview[data-current-view="accounts"] #newAccount,
+ #overview[data-current-view="planning"] [data-plan-action="add-bill"] {
+  background: var(--section-action);
+  border-color: transparent;
+  color: var(--section-action-ink);
+ }
+ #overview[data-current-view="accounts"] #newAccount:hover:not(:disabled),
+ #overview[data-current-view="planning"] [data-plan-action="add-bill"]:hover:not(:disabled) {
+  background: #c5e28a;
+ }
+ #overview[data-current-view="accounts"] #accountList {
+  display: grid;
+  gap: 10px;
+ }
+ #overview[data-current-view="accounts"] #accountList .account-record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--section-outline);
+  border-radius: 15px;
+  background: var(--section-field);
+ }
+ #overview[data-current-view="accounts"] #accountList .account-record-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, .9fr);
+  gap: 9px;
+  min-height: 45px;
+  align-items: center;
+ }
+ #overview[data-current-view="accounts"] .account-record-main::before {
+  content: "";
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background:
+   linear-gradient(var(--mobile-ink), var(--mobile-ink)) center 12px / 16px 1.5px no-repeat,
+   linear-gradient(var(--mobile-ink), var(--mobile-ink)) center 24px / 16px 1.5px no-repeat,
+   linear-gradient(var(--mobile-ink), var(--mobile-ink)) 10px center / 1.5px 12px no-repeat,
+   linear-gradient(var(--mobile-ink), var(--mobile-ink)) 24px center / 1.5px 12px no-repeat,
+   linear-gradient(var(--mobile-ink), var(--mobile-ink)) 18px 17px / 5px 1.5px no-repeat,
+   var(--section-wash);
+  box-shadow: inset 0 0 0 1px var(--section-outline);
+ }
+ #overview[data-current-view="accounts"] .account-record-main:focus-visible {
+  border-radius: 9px;
+ }
+ #overview[data-current-view="accounts"] .account-record-main > span {
+  line-height: 1.2;
+ }
+ #overview[data-current-view="accounts"] .account-record-main em {
+  margin-top: 4px;
+ }
+ #overview[data-current-view="accounts"] .account-record-amount {
+  width: 100%;
+  font-size: clamp(.88rem, 3.8vw, 1.07rem);
+  letter-spacing: -.025em;
+ }
+ #overview[data-current-view="accounts"] .account-record-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  padding-top: 8px;
+  border-top: 1px solid var(--section-outline);
+ }
+ #overview[data-current-view="accounts"] .account-record-actions button,
+ #overview[data-current-view="accounts"] #cashBtn {
+  background: transparent;
+  border-color: var(--section-outline);
+ }
+ #overview[data-current-view="accounts"] .account-record-actions button:hover:not(:disabled),
+ #overview[data-current-view="accounts"] #cashBtn:hover:not(:disabled) {
+  background: var(--section-wash);
+ }
+ #overview[data-current-view="accounts"] #cashBtn {
+  width: 100%;
+  margin-top: 12px;
+ }
+ #overview[data-current-view="accounts"] #archivedAccounts {
+  margin-top: 3px;
+ }
+ #overview[data-current-view="accounts"] #archivedAccounts .account-record + .account-record {
+  margin-top: 9px;
+ }
+
+ /* Planning */
+ #overview[data-current-view="planning"] #ledgerPlanningMore {
+  display: grid;
+  gap: 12px;
+  margin-top: 13px;
+ }
+ #overview[data-current-view="planning"] #ledgerPlanningMore > article {
+  margin: 0;
+ }
+ #overview[data-current-view="planning"] :is(#planningTools > article:first-child,#safeSpend) {
+  background: linear-gradient(135deg, var(--section-wash), var(--mobile-card));
+  border-color: var(--section-outline);
+ }
+ #overview[data-current-view="planning"] :is(#planningForecast,#safeSpendRows) > .row:first-child {
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--section-outline);
+  border-radius: 12px;
+  background: var(--section-wash);
+ }
+ #overview[data-current-view="planning"] :is(#planningForecast,#safeSpendRows) > .row:first-child b {
+  color: var(--mobile-ink);
+  font-size: clamp(1.16rem, 5vw, 1.45rem);
+  letter-spacing: -.045em;
+ }
+ #overview[data-current-view="planning"] #planningDue > .row:first-child {
+  margin-top: 10px;
+  border-top-color: var(--section-outline);
+ }
+ #overview[data-current-view="planning"] .row:has(> span + b + button) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 6px 10px;
+ }
+ #overview[data-current-view="planning"] .row:has(> b + button) > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding-inline: 11px;
+ }
+ #overview[data-current-view="planning"] .planning-meter {
+  padding: 10px;
+  border: 1px solid var(--section-outline);
+  border-radius: 14px;
+  background: var(--section-field);
+ }
+ #overview[data-current-view="planning"] .planning-meter .row {
+  border-top: 0;
+  padding-top: 0;
+ }
+ #overview[data-current-view="planning"] .planning-meter progress {
+  height: 8px;
+  accent-color: var(--section-progress);
+ }
+ #overview[data-current-view="planning"] :is(#weekDate,#calMonth,#planningBudgetMonth,#closeMonth) {
+  width: 100%;
+  padding-inline: 10px;
+  border-color: var(--section-outline);
+  border-radius: 11px;
+  background: var(--section-field);
+ }
+ #overview[data-current-view="planning"] :is(#editSafeSpend,#editMonthClose,#budgetBtn) {
+  width: 100%;
+  margin-top: 8px;
+ }
+ #overview[data-current-view="planning"] #safeSpendRows h3 {
+  margin: 14px 0 8px;
+  font-size: .95rem;
+ }
+
+ /* Settings */
+ #overview[data-current-view="settings"] :is(.theme-setting,article:has(#linkEmailStart) > .actions) {
+  max-width: none;
+ }
+ #overview[data-current-view="settings"] .theme-setting {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--section-outline);
+  border-radius: 14px;
+  background: var(--section-field);
+ }
+ #overview[data-current-view="settings"] #themePreference {
+  border-color: var(--section-outline);
+  border-radius: 10px;
+  background: var(--mobile-card);
+ }
+ #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+ }
+ #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding-inline: 12px;
+  text-align: start;
+  background: var(--section-field);
+  border-color: var(--section-outline);
+ }
+ #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions > button:hover:not(:disabled) {
+  background: var(--section-wash);
+ }
+ #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions > button::after {
+  content: "";
+  flex: 0 0 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+ }
+ #overview[data-current-view="settings"] :is(#trackingRules,#merchantAliasesRows) > .row {
+  gap: 12px;
+  padding-block: 9px;
+ }
+ #overview[data-current-view="settings"] :is(#trackingRules,#merchantAliasesRows) > .row > span {
+  line-height: 1.35;
+ }
+ #overview[data-current-view="settings"] #addMerchantAlias {
+  margin-top: 6px;
+ }
+ #overview[data-current-view="settings"] footer[data-view="settings"] {
+  padding: 12px 2px 0;
+  font-size: .78rem;
+ }
+}

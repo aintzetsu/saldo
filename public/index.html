@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
  <meta charset="utf-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://descopecdn.com https://static.descope.com; worker-src 'self'; img-src 'self' blob: data: https://static.descope.com https://descopecdn.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; connect-src 'self' https://api.descope.com https://static.descope.com https://descopecdn.com; font-src 'self' data: https://fonts.gstatic.com https://descopecdn.com; form-action 'none'; object-src 'none'; base-uri 'none'">
  <title>Saldo · Personal finance</title>
  <meta name="theme-color" content="#17372B">
@@ -14,6 +14,9 @@
  <script src="/theme.js"></script>
  <link rel="stylesheet" href="style.css">
  <link rel="stylesheet" href="/login.css">
+ <link rel="stylesheet" href="/mobile.css">
+ <link rel="stylesheet" href="/mobile-activity.css">
+ <link rel="stylesheet" href="/mobile-sections.css">
  <script src="/assets/passkey.js" defer></script>
  <script src="session.js" defer></script>
 </head>
@@ -22,11 +25,11 @@
   <div class="site-header-inner">
    <div class="brand"><button type="button" class="mark" id="themeToggle" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">◒</button><span>saldo</span></div>
    <nav class="ledger-nav" aria-label="Ledger">
-    <a href="#overview">Overview</a>
-    <a href="#accounts">Accounts</a>
-    <a href="#activity">Activity</a>
-    <a href="#planning">Planning</a>
-    <a href="#settings">Settings</a>
+    <a href="#overview"><span class="tab-icon home-icon" aria-hidden="true"></span>Overview</a>
+    <a href="#accounts"><span class="tab-icon accounts-icon" aria-hidden="true"></span>Accounts</a>
+    <a href="#activity"><span class="tab-icon activity-icon" aria-hidden="true"></span>Activity</a>
+    <a href="#planning"><span class="tab-icon planning-icon" aria-hidden="true"></span>Planning</a>
+    <a href="#settings"><span class="tab-icon settings-icon" aria-hidden="true"></span>Settings</a>
    </nav>
    <button id="logout" class="light private" hidden>Sign out</button>
   </div>
@@ -95,7 +98,8 @@
  <main id="overview" tabindex="-1" hidden>
   <div class="intro">
    <h1 id="viewTitle" tabindex="-1">Money overview</h1>
-   <div class="actions">
+   <time id="phoneToday" hidden></time>
+   <div class="actions" id="ledgerActions">
     <button id="startLedger" hidden>Add your first account</button>
     <button type="button" class="light" id="privacyToggle" aria-pressed="false">Hide amounts</button>
     <button id="quick" class="light" aria-keyshortcuts="Alt+Shift+E" hidden>Quick expense</button>
@@ -161,7 +165,8 @@
   <article class="tools" aria-labelledby="activity-title" data-view="activity">
    <div class="heading">
     <h2 id="activity-title">Transactions</h2>
-    <div class="actions">
+    <button class="light" id="activityToolsToggle" type="button" aria-controls="activityTools" aria-expanded="false">Tools</button>
+    <div class="actions" id="activityTools">
      <button class="light" id="receiptBtn">Scan receipt</button>
      <button type="button" class="light" id="pasteTransaction">Paste transaction</button>
      <button class="light" id="importBtn">Import CSV</button>
@@ -169,10 +174,20 @@
     </div>
    </div>
    <div class="activity-filters">
-    <label>Search<input id="activitySearch" type="search" placeholder="Description, category, or reference"></label>
-    <label>Date range<select id="activityRange"><option value="month">Reporting month</option><option value="all">All dates</option></select></label>
-    <label>Account<select id="activityAccount"><option value="">All accounts</option></select></label>
-    <label>Type<select id="activityType"><option value="">All types</option><option value="expense">Expenses</option><option value="refund">Refunds</option><option value="income">Income</option><option value="transfer">Transfers</option></select></label>
+    <label><span class="activity-search-label">Search</span><input id="activitySearch" type="search" placeholder="Description, category, or reference"></label>
+    <button class="light" id="activityFiltersToggle" type="button" aria-controls="activityFilterOptions" aria-expanded="false">Filters</button>
+    <div id="activityTypeShortcuts" role="group" aria-label="Transaction type">
+     <button type="button" data-activity-type="" aria-pressed="true">All</button>
+     <button type="button" data-activity-type="expense" aria-pressed="false">Expenses</button>
+     <button type="button" data-activity-type="income" aria-pressed="false">Income</button>
+     <button type="button" data-activity-type="transfer" aria-pressed="false">Transfers</button>
+     <button type="button" data-activity-type="refund" aria-pressed="false">Refunds</button>
+    </div>
+    <div id="activityFilterOptions">
+     <label>Date range<select id="activityRange"><option value="month">Reporting month</option><option value="all">All dates</option></select></label>
+     <label>Account<select id="activityAccount"><option value="">All accounts</option></select></label>
+     <label>Type<select id="activityType"><option value="">All types</option><option value="expense">Expenses</option><option value="refund">Refunds</option><option value="income">Income</option><option value="transfer">Transfers</option></select></label>
+    </div>
    </div>
    <div class="activity-meta">
     <p id="activityCount" role="status"></p>
@@ -235,6 +250,7 @@
    </div>
    <details><summary>Link an email address</summary><button type="button" id="linkEmailStart">Verify email</button><div id="linkEmailFlow"></div></details>
    <p id="toolStatus" role="status"></p>
+   <button id="phoneLogout" class="light" type="button">Sign out</button>
   </article>
   <footer data-view="settings">Save a <a href="?quick=expense">Quick expense</a> bookmark to open the expense form directly, or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>.</footer>
  </main>

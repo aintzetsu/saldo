@@ -22,7 +22,51 @@
  const overview = panels('ledgerInsights','overview',
   article('dailySnapshot','Today')+'<div id="dailySnapshotRows"></div>'+action('overviewCheckup','Balance checkup')+'</article>'+
   article('weeklyRecap','Weekly recap')+'<div id="weeklyRecapRows"></div></article>');
- get('overview').querySelector('.balance').after(overview);
+ const balanceCard=get('overview').querySelector('.balance');
+ balanceCard.after(overview);
+ const phoneLayout=matchMedia('(max-width: 730px)');
+ const intro=get('overview').querySelector('.intro');
+ const header=document.querySelector('.site-header-inner');
+ const insightsGrid=get('overview').querySelector('.insights-grid');
+ const recent=get('recentEntries').closest('article');
+ const actions=get('ledgerActions');
+ const privacy=get('privacyToggle');
+ const phonePulse=panels('phonePulse','overview',
+  '<div class="pulse-board"><div><h2>Spent today</h2><strong id="phoneDailySpend"></strong></div>'+
+  '<div><h2>Spent this week</h2><strong id="phoneWeeklySpend"></strong><div id="phoneWeekBars" role="img" hidden></div></div></div>'+
+  '<a id="phoneInboxLink" href="#activity" hidden></a>');
+ const breakdown=document.createElement('details');
+ breakdown.id='phoneBreakdown';
+ breakdown.dataset.view='overview';
+ breakdown.innerHTML='<summary>Daily and weekly breakdown</summary>';
+ get('phoneLogout').onclick=()=>get('logout').click();
+ const shortDate=new Intl.DateTimeFormat('en-PH',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+ function placeMobileLayout(){
+  const phone=phoneLayout.matches;
+  const home=get('overview').dataset.currentView==='overview';
+  if(phone)header.querySelector('.brand').after(privacy);
+  else get('startLedger').after(privacy);
+  if(phone&&home)balanceCard.after(actions);
+  else intro.append(actions);
+  if(phone&&home){
+   actions.after(phonePulse);
+   phonePulse.after(recent,breakdown);
+   breakdown.append(overview);
+   breakdown.after(get('saldoOnboarding'));
+  }else{
+   intro.after(get('saldoOnboarding'));
+   balanceCard.after(overview);
+   insightsGrid.append(recent);
+  }
+  const stamp=today();
+  get('phoneToday').hidden=!phone||!home;
+  get('phoneToday').dateTime=stamp;
+  get('phoneToday').textContent=shortDate.format(new Date(stamp+'T00:00:00Z'));
+  phonePulse.hidden=breakdown.hidden=!phone||!home;
+ }
+ phoneLayout.addEventListener('change',placeMobileLayout);
+ window.addEventListener('hashchange',placeMobileLayout);
+ placeMobileLayout();
  const reports = panels('ledgerReports','activity',
   article('activityReport','Reports and history')+'<div class="actions">'+action('exportFiltered','Export filtered CSV')+
   action('showTransferPairs','Transfer pairs')+'</div>'+
@@ -54,16 +98,17 @@
  }
  function spendingFor(from,to){
   const indexed=new Map(db.entries.map(entry=>[entry.id,entry]));
-  const categories=new Map(),merchants=new Map();
+  const categories=new Map(),merchants=new Map(),days=new Map();
   let amount=0;
   for(const entry of db.entries.filter(item=>item.date>=from&&item.date<=to)){
    const changes=spendingChanges(entry,indexed);
    const net=changes.reduce((total,[,value])=>total+value,0);
    for(const [name,value] of changes)categories.set(name,(categories.get(name)||0)+value);
    if(net)merchants.set(merchant(entry.description),(merchants.get(merchant(entry.description))||0)+net);
+   days.set(entry.date,(days.get(entry.date)||0)+net);
    amount+=net;
   }
-  return {amount,categories,merchants};
+  return {amount,categories,merchants,days};
  }
  const topChanges = map => [...map].filter(([,amount])=>amount>0).sort((a,b)=>b[1]-a[1]);
  function balanceThroughToday(state,id){
@@ -135,6 +180,21 @@
    row('Inbox drafts',pending.length+' waiting for review','');
   const [start]=week(now),lastStart=dateShift(start,-7),lastEnd=dateShift(now,-7);
   const thisWeek=spendingFor(start,now),lastWeek=spendingFor(lastStart,lastEnd);
+  get('phoneDailySpend').textContent=money(daily.amount);
+  get('phoneWeeklySpend').textContent=money(thisWeek.amount);
+  const bars=get('phoneWeekBars');
+  const dayTotals=Array.from({length:7},(_,index)=>thisWeek.days.get(dateShift(start,index))||0);
+  const peak=Math.max(...dayTotals.map(Math.abs));
+  bars.hidden=amountsHidden()||!peak;
+  if(bars.hidden)bars.removeAttribute('aria-label');
+  else bars.setAttribute('aria-label','Daily net spending. '+dayTotals.map((amount,index)=>
+   shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z'))+' '+money(amount)).join(', '));
+  bars.innerHTML=bars.hidden?'':dayTotals.map((amount,index)=>
+   '<span title="'+escapeText(shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z'))+' · '+money(amount))+
+   '" style="--bar-size:'+Math.max(12,Math.round(100*Math.abs(amount)/peak))+'%"'+(amount<0?' class="refund-bar"':'')+'></span>').join('');
+  const inboxLink=get('phoneInboxLink');
+  inboxLink.hidden=!pending.length;
+  inboxLink.textContent=pending.length===1?'1 alert to review':pending.length+' alerts to review';
   const changes=[...new Set([...thisWeek.categories.keys(),...lastWeek.categories.keys()])].map(name=>
    [name,(thisWeek.categories.get(name)||0)-(lastWeek.categories.get(name)||0)]).filter(([,delta])=>delta)
    .sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,3);

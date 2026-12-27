@@ -76,6 +76,12 @@ function renderActivity(){
  const range=$('activityRange').value;
  const allDates=range==='all';
  const filtersApplied=Boolean(accountFilter.value||$('activityType').value||$('activitySearch').value.trim()||activity.category||range==='custom');
+ const type=$('activityType').value;
+ for(const shortcut of $('activityTypeShortcuts').querySelectorAll('[data-activity-type]')){
+  shortcut.setAttribute('aria-pressed',String(shortcut.dataset.activityType===type));
+ }
+ const advancedCount=Number(range!=='month')+Number(Boolean(accountFilter.value));
+ $('activityFiltersToggle').textContent=advancedCount?'Filters ('+advancedCount+')':'Filters';
  $('categoryFilterStatus').hidden=!activity.category;
  $('categoryFilterStatus').textContent=activity.category;
  const matches=getActivityEntries();
@@ -104,7 +110,7 @@ function renderActivity(){
   const dayHeading=newGroup?'<h3 class="transaction-date"><time datetime="'+escapeText(date)+'">'+escapeText(dateLabel)+'</time></h3>':'';
   const tags=(entry.tags||[]).join(' · ');
   const title=window.saldoEnhancements?.merchant(entry.description)||entry.description;
-  return dayHeading+'<div class="row transaction"><span>'+escapeText(title)+'<em>'+escapeText([detail,tags].filter(Boolean).join(' · '))+'</em></span><b class="transaction-value '+kind+'">'+escapeText(value)+'</b><button type="button" class="light" data-edit="'+escapeText(entry.id)+'" aria-label="'+escapeText('Edit '+title)+'">Edit</button></div>';
+  return dayHeading+'<div class="row transaction" data-kind="'+kind+'"><span class="activity-row-icon" aria-hidden="true"></span><span>'+escapeText(title)+'<em>'+escapeText([detail,tags].filter(Boolean).join(' · '))+'</em></span><b class="transaction-value '+kind+'">'+escapeText(value)+'</b><button type="button" class="light" data-edit="'+escapeText(entry.id)+'" aria-label="'+escapeText('Edit '+title)+'">Edit</button></div>';
  }).join('')||hint(filtersApplied?'No transactions match these filters.':allDates?'Add a transaction to start your history.':'No transactions for the reporting month.');
  $('undoEdit').hidden=!undo||undo.version!==window.saldoAccount.version;
 }
@@ -195,7 +201,11 @@ function renderRecent(entries,accounts){
   const kind=transactionType(entry);
   const description=accountNames.get(entry.account)||'';
   const detail=[entry.date,description,kind==='transfer'?'Transfer':kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category].filter(Boolean).join(' · ');
-  return row(entry.description,detail,(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount));
+  const amount=(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount);
+  const icon={expense:'↗',income:'↙',transfer:'↔',refund:'↶'}[kind];
+  return '<div class="row recent-row '+kind+'"><i class="recent-icon" aria-hidden="true">'+icon+'</i>'+
+   '<span>'+escapeText(entry.description)+'<em>'+escapeText(detail)+'</em></span>'+
+   '<b>'+escapeText(amount)+'</b></div>';
  }).join('')||hint('No transactions for the reporting month.');
 }
 
@@ -298,6 +308,21 @@ $('clearActivity').onclick=()=>{
 };
 $('previousActivity').onclick=()=>{activity.page=Math.max(0,activity.page-1);renderActivity()};
 $('nextActivity').onclick=()=>{activity.page++;renderActivity()};
+$('activityToolsToggle').onclick=event=>{
+ const toggle=event.currentTarget;
+ toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+};
+$('activityFiltersToggle').onclick=event=>{
+ const toggle=event.currentTarget;
+ toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+};
+$('activityTypeShortcuts').onclick=event=>{
+ const shortcut=event.target.closest('[data-activity-type]');
+ if(!shortcut)return;
+ const type=$('activityType');
+ type.value=shortcut.dataset.activityType;
+ type.dispatchEvent(new Event('change'));
+};
 
 const label=(name,field)=>'<label>'+name+field+'</label>';
 const input=(id,attrs='')=>'<input required id="'+id+'" '+attrs+'>';
