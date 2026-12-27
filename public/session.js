@@ -40,22 +40,27 @@ function acceptInboxSnapshot(snapshot){
 }
 
 async function saveLedger(data){
- if(window.saldoSyncRecovery?.pending())throw Error('Review your unsaved changes before making another save.');
- const before=window.saldoSyncRecovery?read():null;
+ const inEntryForm=document.querySelector('#entryEditor[open] #form[aria-busy="true"]');
+ const reviewMessage=inEntryForm?
+  'Choose Review unsaved changes below to finish syncing.':
+  'A change is waiting to sync. Open Review unsaved changes to finish saving it.';
+ if(window.saldoSyncRecovery?.pending())throw Error(reviewMessage);
+ const before=read();
  setLedgerSync('saving');
  try{
-  await writeLedger(data);
+  await writeLedger(data,before);
   setLedgerSync('synced');
  }catch(error){
   setLedgerSync('failed');
-  if(before&&window.saldoSyncRecovery.capture(before,data,error)){
-   throw Error('Your changes are saved for review in this tab. Close the editor and choose Review unsaved changes.');
+  if(window.saldoSyncRecovery?.capture(before,data,error)){
+   throw Error(reviewMessage);
   }
   throw error;
  }
 }
-async function writeLedger(data){
+async function writeLedger(data,base){
  const {owner,version,data:before}=window.saldoAccount;
+ const addition=freshManualEntry(base,data);
  let requestVersion=version, candidate=data;
  let saved;
  for(let attempt=0;attempt<3;attempt++){
@@ -63,57 +68,82 @@ async function writeLedger(data){
    saved=await accountRequest({action:'save',owner,version:requestVersion,data:candidate});
    break;
   }catch(error){
-   if(error.status!==409||attempt===2)throw error;
+   const transient=error.status===408||error.status>=500||
+    error.name==='TypeError'||error.name==='TimeoutError'||error.name==='AbortError';
+   if(attempt===2||error.status!==409&&!(addition&&transient))throw error;
    const latest=await accountRequest();
-   if(latest.owner!==owner)throw Error('The signed-in account changed. Reload Saldo.');
-   const entries=rebaseCaptureEntries(before,latest.data,data);
-   if(entries===null){
-    throw Object.assign(Error('Your ledger changed. Review the latest transactions before saving again.'),{status:409});
+   if(latest.owner!==owner)throw Object.assign(Error('The signed-in account changed. Reload Saldo.'),{status:401});
+   if(addition){
+    const current=read(latest.data);
+    const alreadySaved=current.entries.find(entry=>entry.id===addition.entry.id);
+    if(alreadySaved&&sameLedgerValue(alreadySaved,addition.entry)){
+     candidate=current;
+     saved={version:latest.version};
+     break;
+    }
+    if(alreadySaved)throw ledgerSaveConflict();
+    const warning=additionProblem(before,current,addition.entry);
+    if(warning){
+     acceptInboxSnapshot(latest);
+     throw Object.assign(Error(warning),{status:422});
+    }
+    current.entries.unshift(addition.entry);
+    if(addition.quick!==addition.previousQuick&&current.quickExpenseAccount===addition.previousQuick){
+     current.quickExpenseAccount=addition.quick;
+    }
+    candidate=current;
+   }else{
+    if(!sameLedgerValue(ledgerWithoutInbox(before),ledgerWithoutInbox(latest.data)))throw ledgerSaveConflict();
+    candidate={...data};
+    if(latest.data.trackingInbox===undefined)delete candidate.trackingInbox;
+    else candidate.trackingInbox=latest.data.trackingInbox;
    }
-   if(entries===false){
-    acceptInboxSnapshot(latest);
-    throw Object.assign(Error('A similar iPhone transaction just arrived. Check Activity before adding another copy.'),{status:422});
-   }
-   candidate={...data,entries};
-   if(latest.data.trackingInbox===undefined)delete candidate.trackingInbox;
-   else candidate.trackingInbox=latest.data.trackingInbox;
    requestVersion=latest.version;
   }
  }
- if(candidate.trackingInbox===undefined)delete data.trackingInbox;
- else data.trackingInbox=candidate.trackingInbox;
- data.entries=candidate.entries;
+ if(candidate!==data){
+  for(const key of Object.keys(data))if(!Object.hasOwn(candidate,key))delete data[key];
+  Object.defineProperties(data,Object.getOwnPropertyDescriptors(candidate));
+ }
  if(Array.isArray(saved.activityHistory))data.activityHistory=saved.activityHistory;
  window.saldoAccount={owner,version:saved.version,data};
 }
 
-function rebaseCaptureEntries(before,latest,data){
- const {entries:previousEntries,trackingInbox:previousInbox,activityHistory:previousHistory,...previousSettings}=before;
- const {entries:latestEntries,trackingInbox:latestInbox,activityHistory:latestHistory,...latestSettings}=latest||{};
- const equal=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
- if(!Array.isArray(latestEntries)||!equal(previousSettings,latestSettings))return null;
- // Inbox-only changes leave the existing save safe to retry.
- if(equal(previousEntries,latestEntries))return data.entries;
- // A posted iPhone alert adds a transaction. Only merge it with a local
- // addition if all existing transactions still match on both sides.
- if(previousEntries.some(entry=>!entry.id))return null;
- const ids=new Set(previousEntries.map(entry=>entry.id));
- const local=data.entries.filter(entry=>!ids.has(entry.id));
- if(local.length!==1||!equal(previousEntries,data.entries.filter(entry=>ids.has(entry.id)))||
-  !equal(previousEntries,latestEntries.filter(entry=>ids.has(entry.id))))return null;
- const incoming=latestEntries.filter(entry=>!ids.has(entry.id));
- if(!incoming.length||incoming.some(entry=>!entry.id||entry.id===local[0].id||entry.source!=='iphone-alert'))return null;
- const newEntry=local[0];
- if(!data.accounts.some(account=>account.id===newEntry.account&&!account.archived))return null;
- const affected=new Set(incoming.map(entry=>entry.account));
- if(data.accounts.some(account=>affected.has(account.id)&&account.archived)||
-  [...affected].some(id=>!data.accounts.some(account=>account.id===id)))return null;
- const merchant=value=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
- if(incoming.some(entry=>entry.account===newEntry.account&&(
-  sameReference(entry.reference,newEntry.reference)||
-  entry.date===newEntry.date&&entry.amount===newEntry.amount&&merchant(entry.description)===merchant(newEntry.description)
- )))return false;
- return [...incoming,...data.entries];
+function sameLedgerValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+function ledgerWithoutInbox({trackingInbox,activityHistory,...data}){return data}
+function ledgerSaveConflict(){
+ return Object.assign(Error('Your ledger changed. Review the latest transactions before saving again.'),{status:409});
+}
+function freshManualEntry(before,next){
+ const {entries:previous,quickExpenseAccount:previousQuick,...oldFields}=ledgerWithoutInbox(before);
+ const {entries,quickExpenseAccount:quick,...newFields}=ledgerWithoutInbox(next);
+ if(entries.length!==previous.length+1||!sameLedgerValue(oldFields,newFields))return null;
+ const [entry,...remaining]=entries;
+ if(!entry?.id||entry.source||entry.key||entry.subscriptionId||entry.refundOf||entry.link||
+  previous.some(item=>item.id===entry.id)||!sameLedgerValue(previous,remaining))return null;
+ return {entry,quick,previousQuick};
+}
+function additionProblem(before,latest,entry){
+ const available=id=>latest.accounts.some(account=>account.id===id&&!account.archived);
+ if(!available(entry.account)||(entry.to&&!available(entry.to)))return 'This account is no longer active. Reopen the editor and choose an active account.';
+ if(entry.savingsGoalId&&!latest.savingsGoals?.some(goal=>goal.id===entry.savingsGoalId))return 'The savings goal changed. Reopen the editor and choose a goal.';
+ const old=new Map(before.entries.filter(item=>item.id).map(item=>[item.id,item]));
+ const legacy=new Set(before.entries.filter(item=>!item.id).map(item=>JSON.stringify(item)));
+ const matching=latest.entries.some(other=>{
+  if(sameLedgerValue(other,old.get(other.id)))return false;
+  if(legacy.size&&other.id?.startsWith('legacy-')){
+   const {id,...details}=other;
+   if(legacy.has(JSON.stringify(details)))return false;
+  }
+  return matchesNewEntry(entry,other);
+ });
+ return matching?'A similar transaction just synced. Check Activity before adding another copy.':'';
+}
+function matchesNewEntry(entry,other){
+ const normalize=value=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+ const sameReferenceValue=typeof other.reference==='string'&&typeof entry.reference==='string'&&sameReference(other.reference,entry.reference);
+ return sameReferenceValue||(other.account===entry.account&&(other.to??null)===(entry.to??null)&&other.date===entry.date&&
+  other.amount===entry.amount&&normalize(other.description)===normalize(entry.description));
 }
 const startup=element('startup'),startupStatus=element('startupStatus'),retryStartup=element('retryStartup');
 retryStartup.onclick=()=>location.reload();

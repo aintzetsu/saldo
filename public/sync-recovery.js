@@ -4,6 +4,7 @@
  const owner=window.saldoAccount.owner;
  const key='saldo-sync-recovery-'+owner;
  const trigger=$('reviewUnsaved');
+ const editorTrigger=$('reviewEditorUnsaved');
  const excluded=new Set(['entries','trackingInbox','activityHistory']);
  const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const byId=entries=>new Map(entries.map((entry,index)=>[entry.id??'legacy-'+index,entry]));
@@ -23,7 +24,7 @@
    if(value)sessionStorage.setItem(key,JSON.stringify(value));
    else sessionStorage.removeItem(key);
   }catch{}
-  trigger.hidden=!value;
+  trigger.hidden=editorTrigger.hidden=!value;
  }
 
  function capture(before,next,error){
@@ -62,26 +63,51 @@
   return latest;
  }
 
+ function finish(snapshot){
+  const form=$('entryEditor');
+  const fromEditor=form.open&&editorTrigger.dataset.reviewing==='true';
+  let editorResolved=false;
+  for(const change of pending.transactions){
+   if(!change.old&&change.updated&&window.saldoEnhancements?.clearMatchingDraft(change.updated)){
+    if(!editId)editorResolved=true;
+   }else if(editId===change.id)editorResolved=true;
+  }
+  remember(null);
+  acceptInboxSnapshot(snapshot);
+  recovery.close();
+  if(fromEditor){
+   $('error').textContent='';
+   if(editorResolved)form.close();
+  }
+ }
+
  function draw(latest){
   const entries=byId(latest.data.entries);
-  const conflicts=pending.transactions.filter(change=>{
+  const conflicts=pending.transactions.flatMap(change=>{
    const synced=entries.get(change.id)??null;
-   return !equal(synced,change.old)&&!equal(synced,change.updated);
+   if(!equal(synced,change.old)&&!equal(synced,change.updated))return [{id:change.id,change,synced}];
+   if(!synced&&!change.old&&change.updated){
+    const similar=latest.data.entries.find(entry=>matchesNewEntry(change.updated,entry));
+    if(similar)return [{id:change.id,change,synced:similar,duplicate:true}];
+   }
+   return [];
   });
+  const conflictingIds=new Set(conflicts.map(item=>item.id));
   const fieldConflicts=pending.fields.filter(change=>!equal(fieldValue(latest.data,change.name),change.old)&&!equal(fieldValue(latest.data,change.name),change.updated));
   recovery.innerHTML='<form><div class="heading"><h3 id="recoveryTitle">Review unsaved changes</h3>'+
    '<button type="button" id="recoveryClose" class="light" aria-label="Close">×</button></div>'+
    '<p class="card-note">Compare edits from this tab with the synced ledger. Changes to other transactions stay in place.</p>'+
    '<p>'+pending.transactions.length+' transaction '+(pending.transactions.length===1?'change':'changes')+
    ' · '+pending.fields.length+' other ledger '+(pending.fields.length===1?'change':'changes')+'</p>'+
-   pending.transactions.filter(change=>!conflicts.includes(change)).map(change=>
+   pending.transactions.filter(change=>!conflictingIds.has(change.id)).map(change=>
     '<div class="sync-versions"><small>'+(equal(entries.get(change.id)??null,change.updated)?'Already synced':
      change.updated?(change.old?'Edit transaction':'Add transaction'):'Remove transaction')+'</small>'+
     describe(change.updated||change.old)+'</div>').join('')+
-   conflicts.map((change,index)=>'<fieldset class="sync-versions"><legend>'+escapeText(change.updated?.description||change.old?.description||'Transaction')+'</legend>'+
-    '<label class="check-control"><input type="radio" name="choice'+index+'" value="synced" required>Keep synced version</label>'+
-    describe(entries.get(change.id))+
-    '<label class="check-control"><input type="radio" name="choice'+index+'" value="local" required>Use my unsaved version</label>'+
+   conflicts.map(({change,synced,duplicate},index)=>'<fieldset class="sync-versions"><legend>'+escapeText(change.updated?.description||change.old?.description||'Transaction')+'</legend>'+
+    (duplicate?'<p class="card-note">A similar transaction already exists in Activity.</p>':'')+
+    '<label class="check-control"><input type="radio" name="choice'+index+'" value="synced" required>'+(duplicate?'Keep existing transaction':'Keep synced version')+'</label>'+
+    describe(synced)+
+    '<label class="check-control"><input type="radio" name="choice'+index+'" value="local" required>'+(duplicate?'Save as a separate transaction':'Use my unsaved version')+'</label>'+
     describe(change.updated)+'</fieldset>').join('')+
    fieldConflicts.map((change,index)=>'<fieldset class="sync-versions"><legend>'+escapeText(fieldLabels[change.name]||'Ledger settings')+'</legend>'+
     '<p class="card-note">These settings also changed on another device.</p>'+
@@ -94,9 +120,7 @@
    if(!confirm('Discard the unsaved changes from this tab?'))return;
    try{
     const current=await latestLedger();
-    remember(null);
-    acceptInboxSnapshot(current);
-    recovery.close();
+    finish(current);
    }catch(error){
     $('recoveryError').textContent=error.message;
    }
@@ -130,6 +154,8 @@
       if(selected.get(change.id)==='synced')continue;
       affected.add(change.id);
       if(change.updated){
+       if(!change.old&&!next.has(change.id)&&[change.updated.account,change.updated.to].filter(Boolean).some(
+        id=>!data.accounts.some(account=>account.id===id&&!account.archived)))throw Error('This new transaction uses an account that is no longer active.');
        if(!next.has(change.id))additions.push(change.updated);
        next.set(change.id,change.updated);
       }else next.delete(change.id);
@@ -151,9 +177,7 @@
       version=saved.version;
       if(Array.isArray(saved.activityHistory))data.activityHistory=saved.activityHistory;
      }
-     remember(null);
-     acceptInboxSnapshot({owner,version,data});
-     recovery.close();
+     finish({owner,version,data});
     });
    }catch(error){
     if(error.status===409){
@@ -167,15 +191,19 @@
   };
  }
 
- trigger.onclick=async()=>{
-  trigger.disabled=true;
+ async function openReview(event){
+  const button=event.currentTarget;
+  if(!pending||recovery.open)return;
+  button.disabled=true;
+  editorTrigger.dataset.reviewing=String(button===editorTrigger);
   try{
    draw(await latestLedger());
    recovery.showModal();
   }catch(error){
-   $('ledgerSyncStatus').textContent=error.message+' Your unsaved changes are still here.';
-  }finally{trigger.disabled=false}
- };
- trigger.hidden=!pending;
+   $(button===editorTrigger?'error':'ledgerSyncStatus').textContent=error.message+' Your unsaved changes are still here.';
+  }finally{button.disabled=false}
+ }
+ trigger.onclick=editorTrigger.onclick=openReview;
+ trigger.hidden=editorTrigger.hidden=!pending;
  window.saldoSyncRecovery={capture,pending:()=>Boolean(pending)};
 })();

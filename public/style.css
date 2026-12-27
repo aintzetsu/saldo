@@ -141,6 +141,7 @@ dialog::backdrop { background: #10251f75; }
 dialog .heading { align-items: start; }
 dialog [role=alert] { color: var(--error); margin-block: 8px; }
 #save { width: 100%; }
+#reviewEditorUnsaved { width: 100%; margin-top: 8px; }
 #dupLabel { color: #77420e; }
 #toolStatus:not(:empty) { margin-top: 12px; }
 #toolStatus:empty { display: none; }

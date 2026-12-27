@@ -6,7 +6,7 @@ const amountsHidden=()=>document.documentElement.dataset.privacy==='on';
 const money=c=>amountsHidden()?'••••':moneyFormat.format(c/100);
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Manila'});
 const empty=()=>({accounts:[],entries:[]});
-function read(){const state=structuredClone(window.saldoAccount.data);state.entries.forEach((e,i)=>e.id??='legacy-'+i);state.checks??={};state.subs??=[];state.dismissed??=[];state.ignored??=[];return state}
+function read(source=window.saldoAccount.data){const state=structuredClone(source);state.entries.forEach((e,i)=>e.id??='legacy-'+i);state.checks??={};state.subs??=[];state.dismissed??=[];state.ignored??=[];return state}
 let db=read(),mode='',editId=null,undo=null;
 const escapeText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function row(title,detail,value){return '<div class="row"><span>'+escapeText(title)+'<em>'+escapeText(detail)+'</em></span><b>'+escapeText(value)+'</b></div>'}

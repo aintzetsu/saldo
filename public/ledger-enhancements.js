@@ -408,6 +408,14 @@
  const draftIds=['acct','kind','date','amount','desc','to','cat','receiptRef','entryTags','entrySavingsGoal'];
  const draftAvailable=()=>getLocal('entry-draft');
  function resetDraft(){putLocal('entry-draft',null);resumeDraft.hidden=true}
+ function clearMatchingDraft(entry){
+  const draft=draftAvailable();
+  if(!draft||draft.desc?.trim()!==entry.description||draft.acct!==entry.account||draft.date!==entry.date||
+   (entry.to&&draft.to!==entry.to)||draft.kind!==(entry.to?'Transfer':entry.amount>0?'Income':'Expense'))return false;
+  try{if(cents(draft.amount)!==Math.abs(entry.amount))return false}catch{return false}
+  resetDraft();
+  return true;
+ }
  function saveDraft(){
   if(mode!=='entry'||editId||!entryEditor.open)return;
   const values=Object.fromEntries(draftIds.filter(id=>get(id)).map(id=>[id,get(id).value]));
@@ -445,7 +453,7 @@
  }
  entryEditor.addEventListener('input',offerDraftDiscard);
  get('entries').addEventListener('click',event=>{selectedInline=Boolean(event.target.closest('[data-edit]'))},true);
- window.saldoEnhancements={merchant,clearDraft:resetDraft,showEditor(kind,dialog){
+ window.saldoEnhancements={merchant,clearDraft:resetDraft,clearMatchingDraft,showEditor(kind,dialog){
   const inline=selectedInline&&kind==='entry'&&matchMedia('(min-width: 1080px)').matches;
   selectedInline=false;
   dialog.classList.toggle('inline-editor',inline);
