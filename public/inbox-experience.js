@@ -45,7 +45,7 @@
  let refreshing=false;
 
  function inboxError(error){
-  return error?.status===409?'This inbox or ledger changed. Refresh it and try again.':error?.message||'The inbox request failed.';
+  return error?.message||'The inbox request failed.';
  }
 
  async function request(action,fields={}){
@@ -57,6 +57,9 @@
     acceptInboxSnapshot(response);
     return response;
    }catch(error){
+    if(action==='inboxConfigure'&&(error.status===409||error.status===404)){
+     try{acceptInboxSnapshot(await inboxRequest())}catch{}
+    }
     if(action&&action!=='inboxTest')setLedgerSync('failed');
     throw error;
    }
@@ -65,6 +68,7 @@
 
  function setBusy(value){
   busy=value;
+  $('inboxEditorFields').inert=value;
   $('inboxEditorClose').disabled=value;
   for(const button of $('inboxEditorActions').querySelectorAll('button'))button.disabled=value;
   $('inboxRefresh').disabled=value||refreshing;
@@ -145,12 +149,15 @@
     'Waiting for first alert'))+'</em></span><button type="button" class="light" data-test-capture="'+index+'">Test capture</button></div>').join('');
  }
 
- function showKey(key,sender){
-  showEditor('Connect iPhone Shortcuts',
-   '<p>Copy this capture key now. Saldo shows it once.</p>'+
-   '<label for="inboxCaptureKey">Capture key</label>'+
-   '<input id="inboxCaptureKey" type="text" readonly autocomplete="off" spellcheck="false">'+
-   '<label for="inboxCaptureEndpoint">Endpoint</label><input id="inboxCaptureEndpoint" type="text" readonly>'+
+ function showKey(key,sender,replaced){
+  showEditor(replaced?'Update iPhone Shortcuts':'Connect iPhone Shortcuts',
+   '<p>Copy the Authorization value now. Saldo shows it once.</p>'+
+   (replaced?'<p class="card-note">In your existing automation, open <strong>Get Contents of URL</strong> and replace its <strong>Authorization</strong> header. If you changed the sender label, update the JSON sender value too.</p>':'')+
+   '<div class="actions"><button type="button" id="copyInboxAuth">Copy Authorization value</button></div>'+
+   '<label id="inboxAuthorizationManual" hidden>Authorization value<input id="inboxCaptureAuthorization" type="text" readonly autocomplete="off" autocapitalize="none" spellcheck="false"></label>'+
+   '<details><summary>Shortcut setup and manual copy</summary>'+
+   '<label>Capture key<input id="inboxCaptureKey" type="text" readonly autocomplete="off" autocapitalize="none" spellcheck="false"></label>'+
+   '<label>Endpoint<input id="inboxCaptureEndpoint" type="url" readonly></label>'+
    '<ol><li>In Shortcuts, create a <strong>Notification</strong> automation if available and select the bank app. For alerts delivered by text or mail, use <strong>Message</strong> or <strong>Email</strong> and filter by sender.</li>'+
    '<li>Filter for the wording of a completed payment. Use <strong>Run Immediately</strong> if available. Skip verification codes and alerts with no transaction text.</li>'+
    '<li>Add <strong>Get Contents of URL</strong> with the endpoint above. Choose <strong>POST</strong>.</li>'+
@@ -159,31 +166,31 @@
    (sender?' Set <strong>sender</strong> to <strong>'+escapeText(sender)+'</strong> after selecting and filtering the matching app or sender.':'')+'</li>'+
    '<li>For a dry run from Shortcuts, add a Boolean JSON field named <strong>test</strong> set to true. Run a sample, then remove that field to start collecting drafts.</li>'+
    '<li>Open Saldo and refresh the Activity Inbox after your first real alert.</li></ol>'+
-   '<p class="card-note">Keep the key in your personal shortcut. If the bank app does not provide transaction text, try an SMS or email trigger. You can also share receipt text manually.</p>',
-   '<button type="button" class="light" id="copyInboxKey">Copy capture key</button>'+
-    '<button type="button" class="light" id="copyInboxAuth">Copy Authorization value</button>'+
-    '<button type="button" class="light" id="copyInboxEndpoint">Copy endpoint</button>'+
-    '<button type="button" id="finishInboxKey">Done</button>');
-  const field=$('inboxCaptureKey'),endpoint=$('inboxCaptureEndpoint');
+   '<p class="card-note">Keep the key in your personal shortcut. If the bank app does not provide transaction text, try an SMS or email trigger. You can also share receipt text manually.</p>'+
+   '<div class="actions"><button type="button" class="light" id="copyInboxKey">Copy capture key</button>'+
+   '<button type="button" class="light" id="copyInboxEndpoint">Copy endpoint</button></div></details>',
+   '<button type="button" class="light" id="finishInboxKey">Done</button>');
+  const field=$('inboxCaptureKey'),endpoint=$('inboxCaptureEndpoint'),authorization=$('inboxCaptureAuthorization');
   field.value=key;
+  authorization.value='Bearer '+key;
   endpoint.value=new URL('/api/account',location.origin).href;
-  const copy=async(input,message)=>{
+  const copy=async(input,message,manualLabel)=>{
    try{
     await navigator.clipboard.writeText(input.value);
     $('inboxEditorError').textContent=message;
    }catch{
+    if(manualLabel)manualLabel.hidden=false;
+    input.focus();
     input.select();
-    $('inboxEditorError').textContent='Copy the selected text.';
+    $('inboxEditorError').textContent='Touch and hold the selected value, then choose Copy.';
    }
   };
   $('copyInboxKey').onclick=()=>copy(field,'Capture key copied.');
-  $('copyInboxAuth').onclick=async()=>{
-   try{await navigator.clipboard.writeText('Bearer '+key);$('inboxEditorError').textContent='Authorization value copied.'}
-   catch{field.select();$('inboxEditorError').textContent='Copy the key and add Bearer followed by a space.'}
-  };
+  $('copyInboxAuth').onclick=()=>copy(authorization,'Authorization value copied.',$('inboxAuthorizationManual'));
   $('copyInboxEndpoint').onclick=()=>copy(endpoint,'Endpoint copied.');
   $('finishInboxKey').onclick=showSources;
-  field.focus();
+  editor.scrollTop=0;
+  $('copyInboxAuth').focus({preventScroll:true});
  }
 
  function confirmRevoke(source){
@@ -266,9 +273,11 @@
     sender.focus();
     return;
    }
-   submitEditor('inboxConfigure',{sourceId:source?.id??null,label:label.value.trim(),accountId:account.value,sender:sender.value.trim(),autoSave:auto.checked,provider:$('captureProvider').value,rotate},
+   const senderLabel=sender.value.trim();
+   submitEditor('inboxConfigure',{sourceId:source?.id??null,expectedRevision:source?.configRevision??null,
+    label:label.value.trim(),accountId:account.value,sender:senderLabel,autoSave:auto.checked,provider:$('captureProvider').value,rotate},
     'iPhone capture settings saved.',response=>{
-     if(response.captureKey)showKey(response.captureKey,sender.value.trim());
+     if(response.captureKey)showKey(response.captureKey,senderLabel,configured);
      else showSources();
     });
   }

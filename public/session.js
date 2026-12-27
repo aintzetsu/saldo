@@ -54,25 +54,64 @@ async function saveLedger(data){
 }
 async function writeLedger(data){
  const {owner,version,data:before}=window.saldoAccount;
+ let requestVersion=version, candidate=data;
  let saved;
- try{
-  saved=await accountRequest({action:'save',owner,version,data});
- }catch(error){
-  if(error.status!==409)throw error;
-  const latest=await accountRequest();
-  const {trackingInbox:previousInbox,activityHistory:previousHistory,...previousLedger}=before;
-  const {trackingInbox:latestInbox,activityHistory:latestHistory,...latestLedger}=latest.data||{};
-  // A draft arriving through Shortcuts should not interrupt an ordinary edit.
-  if(latest.owner!==owner)throw Error('The signed-in account changed. Reload Saldo.');
-  if(JSON.stringify(previousLedger)!==JSON.stringify(latestLedger)){
-   throw Object.assign(Error('Your ledger changed. Refresh Saldo and review the latest transactions before saving again.'),{status:409});
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   saved=await accountRequest({action:'save',owner,version:requestVersion,data:candidate});
+   break;
+  }catch(error){
+   if(error.status!==409||attempt===2)throw error;
+   const latest=await accountRequest();
+   if(latest.owner!==owner)throw Error('The signed-in account changed. Reload Saldo.');
+   const entries=rebaseCaptureEntries(before,latest.data,data);
+   if(entries===null){
+    throw Object.assign(Error('Your ledger changed. Review the latest transactions before saving again.'),{status:409});
+   }
+   if(entries===false){
+    acceptInboxSnapshot(latest);
+    throw Object.assign(Error('A similar iPhone transaction just arrived. Check Activity before adding another copy.'),{status:422});
+   }
+   candidate={...data,entries};
+   if(latest.data.trackingInbox===undefined)delete candidate.trackingInbox;
+   else candidate.trackingInbox=latest.data.trackingInbox;
+   requestVersion=latest.version;
   }
-  if(latestInbox===undefined)delete data.trackingInbox;
-  else data.trackingInbox=latestInbox;
-  saved=await accountRequest({action:'save',owner,version:latest.version,data});
  }
+ if(candidate.trackingInbox===undefined)delete data.trackingInbox;
+ else data.trackingInbox=candidate.trackingInbox;
+ data.entries=candidate.entries;
  if(Array.isArray(saved.activityHistory))data.activityHistory=saved.activityHistory;
  window.saldoAccount={owner,version:saved.version,data};
+}
+
+function rebaseCaptureEntries(before,latest,data){
+ const {entries:previousEntries,trackingInbox:previousInbox,activityHistory:previousHistory,...previousSettings}=before;
+ const {entries:latestEntries,trackingInbox:latestInbox,activityHistory:latestHistory,...latestSettings}=latest||{};
+ const equal=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
+ if(!Array.isArray(latestEntries)||!equal(previousSettings,latestSettings))return null;
+ // Inbox-only changes leave the existing save safe to retry.
+ if(equal(previousEntries,latestEntries))return data.entries;
+ // A posted iPhone alert adds a transaction. Only merge it with a local
+ // addition if all existing transactions still match on both sides.
+ if(previousEntries.some(entry=>!entry.id))return null;
+ const ids=new Set(previousEntries.map(entry=>entry.id));
+ const local=data.entries.filter(entry=>!ids.has(entry.id));
+ if(local.length!==1||!equal(previousEntries,data.entries.filter(entry=>ids.has(entry.id)))||
+  !equal(previousEntries,latestEntries.filter(entry=>ids.has(entry.id))))return null;
+ const incoming=latestEntries.filter(entry=>!ids.has(entry.id));
+ if(!incoming.length||incoming.some(entry=>!entry.id||entry.id===local[0].id||entry.source!=='iphone-alert'))return null;
+ const newEntry=local[0];
+ if(!data.accounts.some(account=>account.id===newEntry.account&&!account.archived))return null;
+ const affected=new Set(incoming.map(entry=>entry.account));
+ if(data.accounts.some(account=>affected.has(account.id)&&account.archived)||
+  [...affected].some(id=>!data.accounts.some(account=>account.id===id)))return null;
+ const merchant=value=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+ if(incoming.some(entry=>entry.account===newEntry.account&&(
+  sameReference(entry.reference,newEntry.reference)||
+  entry.date===newEntry.date&&entry.amount===newEntry.amount&&merchant(entry.description)===merchant(newEntry.description)
+ )))return false;
+ return [...incoming,...data.entries];
 }
 const startup=element('startup'),startupStatus=element('startupStatus'),retryStartup=element('retryStartup');
 retryStartup.onclick=()=>location.reload();

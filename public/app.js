@@ -334,7 +334,7 @@ function openForm(kind){
  $('title').textContent={account:'Add account',entry:'Add transaction',csv:'Import transactions'}[kind];
  let fields=label('Account',select('acct',accounts));
  if(kind==='account')fields=label('Account name',input('name','maxlength="70" placeholder="e.g. GCash or BPI savings"'))+label('Account type',select('type',[['Bank','Bank'],['E-wallet','E-wallet'],['Cash','Cash wallet']]))+label('Opening balance (PHP)',input('opening','type="number" step=".01" value="0"'))+hint('Use the balance immediately before your first recorded transaction.');
- if(kind==='entry')fields+=label('Type',select('kind',['Expense','Income','Transfer'].map(k=>[k,k])))+'<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+label('Date',input('date','type="date" value="'+today()+'"'))+label('Amount (PHP)',input('amount','type="number" step=".01" min=".01"'))+label('Description',input('desc','maxlength="140"'))+'<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
+ if(kind==='entry')fields+=label('Type',select('kind',['Expense','Income','Transfer'].map(k=>[k,k])))+'<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+label('Date',input('date','type="date" value="'+today()+'"'))+label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01"'))+label('Description',input('desc','maxlength="140"'))+'<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
  if(kind==='csv')fields+=hint('Choose a UTF-8 CSV with columns date,description,amount,category. Use YYYY-MM-DD dates and negative amounts for expenses. Review possible transfers and duplicates after import. Matching imported rows are skipped.')+label('CSV file',input('file','type="file" accept=".csv,text/csv"'));
  $('fields').innerHTML=fields;$('save').textContent=kind==='csv'?'Import transactions':'Save';
  if(kind==='entry')$('kind').onchange=()=>{const transfer=$('kind').value==='Transfer';$('dest').hidden=!transfer;$('catField').hidden=transfer;window.saldoTracking?.updateCategoryVisibility($('cat'))};
@@ -344,7 +344,19 @@ function openForm(kind){
   window.saldoTracking?.watchDraft($('desc'),$('cat'),()=>!editId&&$('kind').value==='Expense',$('kind'));
  }
 }
-function cents(raw){if(!/^-?\d+(\.\d{1,2})?$/.test(raw.trim()))throw Error('Enter an amount with up to two decimal places.');const n=Math.round(Number(raw)*100);if(!Number.isSafeInteger(n)||Math.abs(n)>1e13)throw Error('Amount exceeds the supported range.');return n}
+function cents(raw){if(!/^-?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw.trim()))throw Error('Enter an amount with up to two decimal places.');const n=Math.round(Number(raw)*100);if(!Number.isSafeInteger(n)||Math.abs(n)>1e13)throw Error('Amount exceeds the supported range.');return n}
+function lockEditor(form,fields,submit,close){
+ const caption=submit.textContent;
+ form.setAttribute('aria-busy','true');
+ fields.inert=true;
+ close.disabled=submit.disabled=true;
+ submit.textContent='Saving…';
+ return ()=>{
+  close.disabled=submit.disabled=fields.inert=false;
+  submit.textContent=caption;
+  form.removeAttribute('aria-busy');
+ };
+}
 function parseCSV(text){
  const rows=[];let row=[],cell='',quoted=false;
  for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++}else quoted=!quoted}
@@ -359,7 +371,9 @@ function imported(text,account){
  const amount=cents(raw);if(!amount)throw Error('Zero amount on row '+(i+2)+'.');
  const signature=JSON.stringify([account,date,description,amount,category]);const n=occurrences.get(signature)||0;occurrences.set(signature,n+1);return {account,date,description,amount,category:category||'Other',key:JSON.stringify([signature,n])}})
 }
-$('form').onsubmit=async ev=>{ev.preventDefault();$('save').disabled=true;
+dialog.addEventListener('cancel',event=>{if($('save').disabled)event.preventDefault()});
+$('form').onsubmit=async ev=>{ev.preventDefault();if($('save').disabled)return;
+ const unlock=lockEditor($('form'),$('fields'),$('save'),$('close'));
  try{let batch,oldEntries;if(mode==='csv')batch=imported(await $('file').files[0].text(),$('acct').value);
  await withLedgerLock(async()=>{const next=read();
  if(mode==='account'){const name=$('name').value.trim();if(!name)throw Error('Enter an account name.');next.accounts.push({id:crypto.randomUUID(),name,type:$('type').value,opening:cents($('opening').value)})}
@@ -374,5 +388,5 @@ $('form').onsubmit=async ev=>{ev.preventDefault();$('save').disabled=true;
  for(const e of next.entries)e.id??=crypto.randomUUID();await saveLedger(next);db=next;if(oldEntries)undo={version:window.saldoAccount.version,entries:oldEntries}});
  if(mode==='entry'){$('month').value=$('date').value.slice(0,7);if(!editId)window.saldoEnhancements?.clearDraft()}
  if(batch)$('month').value=batch.map(e=>e.date).sort().at(-1).slice(0,7);dialog.close();render()
- }catch(err){$('error').textContent=err.message}finally{$('save').disabled=false}};
+ }catch(err){$('error').textContent=err.message}finally{unlock()}};
 $('startLedger').onclick=$('newAccount').onclick=()=>openForm('account');$('newEntry').onclick=()=>openForm('entry');$('importBtn').onclick=()=>openForm('csv');$('close').onclick=()=>dialog.close();render();

@@ -66,11 +66,18 @@ async function update(fn){
 }
 const extra=document.createElement('dialog');
 extra.innerHTML='<form><div class="heading"><h3></h3><button type="button" class="light" aria-label="Close">×</button></div><section></section><p role="alert"></p><button>Save</button></form>';document.body.append(extra);
-extra.querySelector('button').onclick=()=>extra.close();
+const extraForm=extra.querySelector('form'),extraFields=extra.querySelector('section');
+const extraClose=extra.querySelector('button'),extraSubmit=extra.querySelector('form > button');
+extraClose.onclick=()=>extra.close();
+extra.addEventListener('cancel',event=>{if(extraSubmit.disabled)event.preventDefault()});
 function popup(title,fields,save){
- extra.querySelector('h3').textContent=title;extra.querySelector('section').innerHTML=fields;const error=extra.querySelector('p');error.textContent='';
- extra.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const btn=extra.querySelector('button:last-child[type=submit]')||extra.querySelector('form>button');btn.disabled=true;
- try{await update(save);extra.close()}catch(e){error.textContent=e.message}finally{btn.disabled=false}};
+ extra.querySelector('h3').textContent=title;extraFields.innerHTML=fields;const error=extra.querySelector('p');error.textContent='';
+ extraForm.onsubmit=async ev=>{
+  ev.preventDefault();
+  if(extraSubmit.disabled)return;
+  const unlock=lockEditor(extraForm,extraFields,extraSubmit,extraClose);
+  try{await update(save);extra.close()}catch(e){error.textContent=e.message}finally{unlock()}
+ };
  extra.showModal();
 }
 function accountOptions(){return db.accounts.map(a=>[a.id,a.name])}
