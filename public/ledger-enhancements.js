@@ -410,7 +410,7 @@
  function resetDraft(){putLocal('entry-draft',null);resumeDraft.hidden=true}
  function clearMatchingDraft(entry){
   const draft=draftAvailable();
-  if(!draft||draft.desc?.trim()!==entry.description||draft.acct!==entry.account||draft.date!==entry.date||
+  if(!draft||manualDescription(draft.kind,draft.cat?.trim(),draft.desc)!==entry.description||draft.acct!==entry.account||draft.date!==entry.date||
    (entry.to&&draft.to!==entry.to)||draft.kind!==(entry.to?'Transfer':entry.amount>0?'Income':'Expense'))return false;
   try{if(cents(draft.amount)!==Math.abs(entry.amount))return false}catch{return false}
   resetDraft();

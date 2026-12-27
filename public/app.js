@@ -336,7 +336,7 @@ function openForm(kind){
  $('title').textContent={account:'Add account',entry:'Add transaction',csv:'Import transactions'}[kind];
  let fields=label('Account',select('acct',accounts));
  if(kind==='account')fields=label('Account name',input('name','maxlength="70" placeholder="e.g. GCash or BPI savings"'))+label('Account type',select('type',[['Bank','Bank'],['E-wallet','E-wallet'],['Cash','Cash wallet']]))+label('Opening balance (PHP)',input('opening','type="number" step=".01" value="0"'))+hint('Use the balance immediately before your first recorded transaction.');
- if(kind==='entry')fields+=label('Type',select('kind',['Expense','Income','Transfer'].map(k=>[k,k])))+'<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+label('Date',input('date','type="date" value="'+today()+'"'))+label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01"'))+label('Description',input('desc','maxlength="140"'))+'<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
+ if(kind==='entry')fields+=label('Type',select('kind',['Expense','Income','Transfer'].map(k=>[k,k])))+'<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+label('Date',input('date','type="date" value="'+today()+'"'))+label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01"'))+label('Description (optional)','<input id="desc" maxlength="140">')+'<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
  if(kind==='csv')fields+=hint('Choose a UTF-8 CSV with columns date,description,amount,category. Use YYYY-MM-DD dates and negative amounts for expenses. Review possible transfers and duplicates after import. Matching imported rows are skipped.')+label('CSV file',input('file','type="file" accept=".csv,text/csv"'));
  $('fields').innerHTML=fields;$('save').textContent=kind==='csv'?'Import transactions':'Save';
  if(kind==='entry')$('kind').onchange=()=>{const transfer=$('kind').value==='Transfer';$('dest').hidden=!transfer;$('catField').hidden=transfer;window.saldoTracking?.updateCategoryVisibility($('cat'))};
@@ -345,6 +345,9 @@ function openForm(kind){
   window.saldoTracking?.categoryDropdown($('cat'),{eligible:()=>$('kind').value!=='Transfer'});
   window.saldoTracking?.watchDraft($('desc'),$('cat'),()=>!editId&&$('kind').value==='Expense',$('kind'));
  }
+}
+function manualDescription(kind,category,description){
+ return description?.trim()||(kind!=='Transfer'&&category&&category!=='Other'?category:kind);
 }
 function cents(raw){if(!/^-?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw.trim()))throw Error('Enter an amount with up to two decimal places.');const n=Math.round(Number(raw)*100);if(!Number.isSafeInteger(n)||Math.abs(n)>1e13)throw Error('Amount exceeds the supported range.');return n}
 function lockEditor(form,fields,submit,close){
@@ -379,12 +382,12 @@ $('form').onsubmit=async ev=>{ev.preventDefault();if($('save').disabled)return;
  try{let batch,oldEntries;if(mode==='csv')batch=imported(await $('file').files[0].text(),$('acct').value);
  await withLedgerLock(async()=>{const next=read();
  if(mode==='account'){const name=$('name').value.trim();if(!name)throw Error('Enter an account name.');next.accounts.push({id:crypto.randomUUID(),name,type:$('type').value,opening:cents($('opening').value)})}
- if(mode==='entry'){const account=$('acct').value,kind=$('kind').value,to=kind==='Transfer'?$('to').value:null;if(to===account)throw Error('Choose a different destination account.');const description=$('desc').value.trim();if(!description)throw Error('Enter a description.');const record={account,to,description,date:$('date').value,category:$('cat').value.trim()||'Other',amount:cents($('amount').value)*(kind==='Income'?1:-1)};
+ if(mode==='entry'){const account=$('acct').value,kind=$('kind').value,to=kind==='Transfer'?$('to').value:null;if(to===account)throw Error('Choose a different destination account.');const category=$('cat').value.trim()||'Other',description=$('desc').value.trim();const record={account,to,description:manualDescription(kind,category,description),date:$('date').value,category,amount:cents($('amount').value)*(kind==='Income'?1:-1)};
  const ref=$('receiptRef');if(ref){record.reference=ref.value.trim();if(record.reference&&next.entries.some(e=>e.id!==editId&&sameReference(e.reference,record.reference))&&!$('allowDuplicate').checked)throw Error('This reference already exists. Check Keep separate to save it anyway.')}
  const original=next.entries.find(entry=>entry.id===editId);
  if(original?.subscriptionId&&kind!=='Expense')throw Error('A recorded subscription renewal must stay an expense.');
  window.saldoTransactionTools?.applyDraft(record,next,editId);
- if($('rememberMerchant')?.checked&&window.saldoTracking?.canLearn(original,record))window.saldoTracking.rememberCategory(next,record);
+ if(description&&$('rememberMerchant')?.checked&&window.saldoTracking?.canLearn(original,record))window.saldoTracking.rememberCategory(next,record);
  if(editId){oldEntries=structuredClone(next.entries);const existing=next.entries.find(e=>e.id===editId);if(!existing)throw Error('Entry no longer exists.');if(existing.link&&(record.account!==existing.account||record.amount!==existing.amount||record.to||record.date!==existing.date)){const other=next.entries.find(e=>e.id===existing.link);if(other)delete other.link;delete existing.link}Object.assign(existing,record)}else next.entries.unshift(record)}
  if(batch){const known=new Set([...next.ignored,...next.entries.map(e=>e.key)]);const fresh=batch.filter(e=>!known.has(e.key));if(!fresh.length)throw Error('All rows have already been imported.');next.entries.push(...fresh)}
  for(const e of next.entries)e.id??=crypto.randomUUID();await saveLedger(next);db=next;if(oldEntries)undo={version:window.saldoAccount.version,entries:oldEntries}});
