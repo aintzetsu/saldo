@@ -1,3 +1,94 @@
+.workspace-fold {
+ --fold-card: var(--mobile-card, var(--surface));
+ --fold-border: var(--mobile-line, var(--line));
+ --fold-hover: var(--mobile-soft, var(--green-light));
+ min-width: 0;
+ margin: 0;
+ border: 1px solid var(--fold-border);
+ border-radius: 14px;
+ background: var(--fold-card);
+}
+
+.workspace-fold > summary {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 10px;
+ min-height: 52px;
+ padding: 12px 16px;
+ border-radius: 13px;
+ color: var(--text);
+ font-size: .95rem;
+ font-weight: 700;
+ letter-spacing: -.015em;
+ list-style: none;
+ overflow-wrap: anywhere;
+}
+
+.workspace-fold > summary:hover { background: var(--fold-hover); }
+.workspace-fold > summary::-webkit-details-marker { display: none; }
+
+.workspace-fold > summary::after {
+ content: "";
+ flex: 0 0 7px;
+ height: 7px;
+ margin: -4px 1px 0;
+ color: var(--muted);
+ border: solid currentColor;
+ border-width: 0 1.5px 1.5px 0;
+ transform: rotate(45deg);
+}
+
+.workspace-fold[open] > summary::after {
+ margin-top: 3px;
+ transform: rotate(225deg);
+}
+
+.workspace-fold-body { padding: 0 16px 16px; }
+.workspace-fold > :not(summary, .workspace-fold-body) { margin-inline: 16px; }
+.workspace-fold > :last-child:not(summary, .workspace-fold-body) { margin-bottom: 16px; }
+.workspace-fold-grid { gap: 8px; }
+
+.planning-card-actions {
+ display: flex;
+ align-items: end;
+ flex-wrap: wrap;
+ gap: 8px 12px;
+ margin-block: 4px 12px;
+}
+
+.planning-card-actions label { margin-block: 0; }
+.planning-subdetails { margin-top: 9px; }
+.planning-subdetails > summary { padding-block: 8px; }
+#planningForecast .row:first-child { padding: 12px; border: 0; border-radius: 10px; background: var(--green-light); }
+:is(#planningNotice,#subscriptionNotice):empty { display: none; }
+:is(#planningNotice,#subscriptionNotice):not(:empty) { margin-top: 8px; color: var(--muted); font-size: .84rem; }
+
+#ledgerPlanningMore {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 8px;
+ margin-top: 16px;
+ align-items: start;
+}
+
+#planningTools > #safeSpend { grid-column: 1 / -1; margin: 0; }
+
+.settings-stack { display: grid; gap: 8px; max-width: 50rem; }
+.settings-appearance .heading { margin-bottom: 8px; }
+.settings-action-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.settings-signout { display: none; }
+#settingsAutomation .planning-card-actions { justify-content: space-between; align-items: center; }
+#settingsAutomation #merchantAliases {
+ padding: 12px 0 0;
+ margin-block: 12px 0;
+ border: 0;
+ border-top: 1px solid var(--mobile-line, var(--line));
+ border-radius: 0;
+ background: transparent;
+ box-shadow: none;
+}
+
 @media (max-width: 730px) {
  #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) {
   --section-wash: #eef3e8;
@@ -27,7 +118,7 @@
  #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) article > .heading > .light:hover:not(:disabled) {
   background: var(--section-wash);
  }
- #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details) > summary {
+ #overview[data-current-view="accounts"] #archivedAccounts > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -39,10 +130,10 @@
   background: var(--section-field);
   line-height: 1.35;
  }
- #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details) > summary::-webkit-details-marker {
+ #overview[data-current-view="accounts"] #archivedAccounts > summary::-webkit-details-marker {
   display: none;
  }
- #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details) > summary::after {
+ #overview[data-current-view="accounts"] #archivedAccounts > summary::after {
   content: "";
   flex: 0 0 7px;
   height: 7px;
@@ -51,7 +142,7 @@
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
  }
- #overview:is([data-current-view="accounts"], [data-current-view="planning"], [data-current-view="settings"]) :is(#archivedAccounts,#planningManageBills,#reviewDetails,article:has(#linkEmailStart) > details)[open] > summary::after {
+ #overview[data-current-view="accounts"] #archivedAccounts[open] > summary::after {
   margin-top: 3px;
   transform: rotate(225deg);
  }
@@ -146,14 +237,11 @@
 
  /* Planning */
  #overview[data-current-view="planning"] #ledgerPlanningMore {
-  display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   margin-top: 13px;
  }
- #overview[data-current-view="planning"] #ledgerPlanningMore > article {
-  margin: 0;
- }
- #overview[data-current-view="planning"] :is(#planningTools > article:first-child,#safeSpend) {
+ #overview[data-current-view="planning"] :is(#planningBillsCard,#safeSpend) {
   background: linear-gradient(135deg, var(--section-wash), var(--mobile-card));
   border-color: var(--section-outline);
  }
@@ -170,8 +258,7 @@
   letter-spacing: -.045em;
  }
  #overview[data-current-view="planning"] #planningDue > .row:first-child {
-  margin-top: 10px;
-  border-top-color: var(--section-outline);
+  border-top: 0;
  }
  #overview[data-current-view="planning"] .row:has(> span + b + button) {
   display: grid;
@@ -212,29 +299,48 @@
   margin: 14px 0 8px;
   font-size: .95rem;
  }
+ #overview[data-current-view="planning"] .planning-subdetails > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+ }
+ #overview[data-current-view="planning"] .planning-subdetails > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 9px;
+  margin-block-start: -3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+ }
+ #overview[data-current-view="planning"] .planning-subdetails[open] > summary::before {
+  margin-block-start: 3px;
+  transform: rotate(225deg);
+ }
+ #overview[data-current-view="planning"] .planning-subdetails > summary::-webkit-details-marker { display: none; }
 
  /* Settings */
- #overview[data-current-view="settings"] :is(.theme-setting,article:has(#linkEmailStart) > .actions) {
-  max-width: none;
- }
  #overview[data-current-view="settings"] .theme-setting {
+  max-width: none;
+  grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr);
+  align-items: center;
   margin: 0;
   padding: 10px;
-  border: 1px solid var(--section-outline);
-  border-radius: 14px;
-  background: var(--section-field);
+  gap: 8px;
+  padding-inline: 0;
  }
  #overview[data-current-view="settings"] #themePreference {
   border-color: var(--section-outline);
   border-radius: 10px;
   background: var(--mobile-card);
  }
- #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions {
+ #overview[data-current-view="settings"] .settings-action-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 7px;
  }
- #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions > button {
+ #overview[data-current-view="settings"] .settings-action-list > button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -244,10 +350,10 @@
   background: var(--section-field);
   border-color: var(--section-outline);
  }
- #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions > button:hover:not(:disabled) {
+ #overview[data-current-view="settings"] .settings-action-list > button:hover:not(:disabled) {
   background: var(--section-wash);
  }
- #overview[data-current-view="settings"] article:has(#linkEmailStart) > .actions > button::after {
+ #overview[data-current-view="settings"] .settings-action-list > button::after {
   content: "";
   flex: 0 0 6px;
   height: 6px;
@@ -265,8 +371,6 @@
  #overview[data-current-view="settings"] #addMerchantAlias {
   margin-top: 6px;
  }
- #overview[data-current-view="settings"] footer[data-view="settings"] {
-  padding: 12px 2px 0;
-  font-size: .78rem;
- }
+ #overview[data-current-view="settings"] .settings-signout { display: block; }
+ #overview[data-current-view="settings"] #phoneLogout { width: 100%; margin-block: 0; }
 }

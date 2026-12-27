@@ -17,6 +17,8 @@
  <link rel="stylesheet" href="/mobile.css">
  <link rel="stylesheet" href="/mobile-activity.css">
  <link rel="stylesheet" href="/mobile-sections.css">
+ <link rel="stylesheet" href="/accounts.css">
+ <link rel="stylesheet" href="/overview.css">
  <script src="/assets/passkey.js" defer></script>
  <script src="session.js" defer></script>
 </head>
@@ -119,12 +121,21 @@
    </div>
   </section>
 
+  <div id="overviewSnapshot" data-view="overview"></div>
+
+  <article id="overviewRecent" class="tools" data-view="overview" aria-labelledby="recentTitle">
+   <div class="heading"><h2 id="recentTitle">Recent transactions</h2><a href="#activity">View activity</a></div>
+   <div id="recentEntries"></div>
+  </article>
+
   <div class="report-toolbar" data-view="overview activity">
    <label class="period">Reporting month<input id="month" type="month" required></label>
   </div>
 
-  <div class="grid dashboard-grid" data-view="overview accounts">
-   <article aria-labelledby="cash-flow-title" data-view="overview">
+  <details id="overviewReports" data-view="overview">
+   <summary>Spending reports</summary>
+   <div class="overview-charts">
+   <article aria-labelledby="cash-flow-title">
     <div class="heading">
      <h2 id="cash-flow-title">Cash flow</h2>
     </div>
@@ -137,6 +148,14 @@
     <div id="categories"></div>
     <div id="monthComparison"></div>
    </article>
+   <article aria-labelledby="trendTitle">
+    <div class="heading"><h2 id="trendTitle">Spending trend</h2><span class="card-note">Six months</span></div>
+    <div id="spendingTrend"></div>
+   </article>
+   </div>
+  </details>
+
+  <div class="grid dashboard-grid" data-view="accounts">
    <article aria-labelledby="accounts-title">
     <div class="heading">
      <h2 id="accounts-title">Accounts</h2>
@@ -144,17 +163,6 @@
     </div>
     <div id="accountList"></div>
     <button class="light" id="cashBtn">Add cash wallet</button>
-   </article>
-  </div>
-
-  <div class="grid insights-grid tools" data-view="overview">
-   <article aria-labelledby="trendTitle">
-    <div class="heading"><h2 id="trendTitle">Spending trend</h2><span class="card-note">Six months</span></div>
-    <div id="spendingTrend"></div>
-   </article>
-   <article aria-labelledby="recentTitle">
-    <div class="heading"><h2 id="recentTitle">Recent transactions</h2><a href="#activity">View activity</a></div>
-    <div id="recentEntries"></div>
    </article>
   </div>
 
@@ -176,14 +184,14 @@
    <div class="activity-filters">
     <label><span class="activity-search-label">Search</span><input id="activitySearch" type="search" placeholder="Description, category, or reference"></label>
     <button class="light" id="activityFiltersToggle" type="button" aria-controls="activityFilterOptions" aria-expanded="false">Filters</button>
-    <div id="activityTypeShortcuts" role="group" aria-label="Transaction type">
-     <button type="button" data-activity-type="" aria-pressed="true">All</button>
-     <button type="button" data-activity-type="expense" aria-pressed="false">Expenses</button>
-     <button type="button" data-activity-type="income" aria-pressed="false">Income</button>
-     <button type="button" data-activity-type="transfer" aria-pressed="false">Transfers</button>
-     <button type="button" data-activity-type="refund" aria-pressed="false">Refunds</button>
-    </div>
     <div id="activityFilterOptions">
+     <div id="activityTypeShortcuts" role="group" aria-label="Transaction type">
+      <button type="button" data-activity-type="" aria-pressed="true">All</button>
+      <button type="button" data-activity-type="expense" aria-pressed="false">Expenses</button>
+      <button type="button" data-activity-type="income" aria-pressed="false">Income</button>
+      <button type="button" data-activity-type="transfer" aria-pressed="false">Transfers</button>
+      <button type="button" data-activity-type="refund" aria-pressed="false">Refunds</button>
+     </div>
      <label>Date range<select id="activityRange"><option value="month">Reporting month</option><option value="all">All dates</option></select></label>
      <label>Account<select id="activityAccount"><option value="">All accounts</option></select></label>
      <label>Type<select id="activityType"><option value="">All types</option><option value="expense">Expenses</option><option value="refund">Refunds</option><option value="income">Income</option><option value="transfer">Transfers</option></select></label>
@@ -202,57 +210,85 @@
    </div>
   </article>
 
-  <section class="grid tools" aria-label="Planning and balance checks" data-view="planning">
-   <article>
-    <div class="heading"><h2>Weekly spending</h2><input type="date" id="weekDate" aria-label="Select reporting week"></div>
-    <div id="weekly"></div>
-    <button id="budgetBtn" class="light">Set weekly budget</button>
-   </article>
-   <article>
-    <div class="heading"><h2>Balance checks</h2><button id="checkBtn" class="light">Balance checkup</button></div>
-    <div id="checks"></div>
-   </article>
-  </section>
-  <section class="grid tools" aria-label="Subscriptions and transaction review" data-view="planning">
-   <article>
-    <div class="heading"><h2>Subscription calendar</h2><button class="light" id="subBtn">Add subscription</button></div>
-    <input type="month" id="calMonth" aria-label="Subscription month">
-    <div id="calendar"></div>
-   </article>
-   <article>
-    <h2>Transaction review</h2>
-    <details id="reviewDetails">
-     <summary>Review possible duplicates and transfers</summary>
+  <section class="grid tools workspace-fold-grid" aria-label="Planning tools" data-view="planning">
+   <details class="workspace-fold">
+    <summary>Weekly spending</summary>
+    <div class="workspace-fold-body">
+     <label>Reporting week<input type="date" id="weekDate"></label>
+     <div id="weekly"></div>
+     <button id="budgetBtn" class="light">Set weekly budget</button>
+    </div>
+   </details>
+   <details class="workspace-fold">
+    <summary>Balance checks</summary>
+    <div class="workspace-fold-body">
+     <div id="checks"></div>
+     <button id="checkBtn" class="light">Balance checkup</button>
+    </div>
+   </details>
+   <details class="workspace-fold">
+    <summary>Subscription calendar</summary>
+    <div class="workspace-fold-body">
+     <div class="planning-card-actions">
+      <input type="month" id="calMonth" aria-label="Subscription month">
+      <button class="light" id="subBtn">Add subscription</button>
+     </div>
+     <div id="calendar"></div>
+     <p id="subscriptionNotice" role="status"></p>
+    </div>
+   </details>
+   <details id="reviewDetails" class="workspace-fold">
+    <summary>Transaction review</summary>
+    <div class="workspace-fold-body">
      <div id="review"></div>
      <div id="reviewPages" class="actions activity-pages" aria-label="Review pages" hidden>
       <button id="previousReview" class="light" type="button">Previous</button>
       <button id="nextReview" class="light" type="button">Next</button>
      </div>
-    </details>
-   </article>
+    </div>
+   </details>
   </section>
 
-  <article class="tools" data-view="settings">
-   <div class="heading"><h2>Appearance</h2></div>
-   <label class="theme-setting">Theme<select id="themePreference"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-  </article>
-  <article class="tools" data-view="settings" aria-labelledby="trackingTitle">
-   <div class="heading"><h2 id="trackingTitle">Tracking automation</h2><button type="button" class="light" id="addTrackingRule">Add category rule</button></div>
-   <p class="empty">Rules fill categories for expenses with a matching description. Saldo can also suggest a category when the same description has been categorized consistently.</p>
-   <div id="trackingRules"></div>
-  </article>
-  <article class="tools" data-view="settings">
-   <div class="heading"><h2>Account tools</h2></div>
-   <div class="actions">
-    <button id="passRegister" class="light">Add a passkey</button>
-    <button id="migrate" class="light">Import ledger backup</button>
-    <button id="exportLedger" class="light">Download ledger backup</button>
-   </div>
-   <details><summary>Link an email address</summary><button type="button" id="linkEmailStart">Verify email</button><div id="linkEmailFlow"></div></details>
+  <section class="tools settings-stack" data-view="settings" aria-label="Ledger settings">
+   <article class="settings-appearance" aria-labelledby="appearanceTitle">
+    <div class="heading"><h2 id="appearanceTitle">Appearance</h2></div>
+    <label class="theme-setting">Theme<select id="themePreference"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+   </article>
+   <details class="workspace-fold">
+    <summary>Tracking automation</summary>
+    <div class="workspace-fold-body" id="settingsAutomation">
+     <div class="planning-card-actions"><h2>Category rules</h2><button type="button" class="light" id="addTrackingRule">Add category rule</button></div>
+     <div id="trackingRules"></div>
+    </div>
+   </details>
+   <details class="workspace-fold">
+    <summary>Account and sign-in</summary>
+    <div class="workspace-fold-body">
+     <div class="settings-action-list">
+      <button id="passRegister" class="light">Add a passkey</button>
+      <button type="button" class="light" id="linkEmailStart">Link an email address</button>
+     </div>
+     <div id="linkEmailFlow"></div>
+    </div>
+   </details>
+   <details class="workspace-fold">
+    <summary>Backups</summary>
+    <div class="workspace-fold-body settings-action-list">
+     <button id="migrate" class="light">Import ledger backup</button>
+     <button id="exportLedger" class="light">Download ledger backup</button>
+    </div>
+   </details>
    <p id="toolStatus" role="status"></p>
-   <button id="phoneLogout" class="light" type="button">Sign out</button>
-  </article>
-  <footer data-view="settings">Save a <a href="?quick=expense">Quick expense</a> bookmark to open the expense form directly, or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>.</footer>
+   <details class="workspace-fold">
+    <summary>Shortcuts</summary>
+    <div class="workspace-fold-body">
+     <p class="card-note">Bookmark <a href="?quick=expense">Quick expense</a> for direct access. On a keyboard, press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>.</p>
+    </div>
+   </details>
+   <div class="settings-signout">
+    <button id="phoneLogout" class="light" type="button">Sign out</button>
+   </div>
+  </section>
  </main>
  <dialog id="entryEditor">
  <form id="form">

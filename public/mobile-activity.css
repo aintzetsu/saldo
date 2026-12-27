@@ -2,13 +2,88 @@
 #activityTypeShortcuts,
 .activity-row-icon { display: none; }
 
-#activityFilterOptions { display: contents; }
+#overview #activityInbox {
+ padding: 0;
+ border-radius: 14px;
+}
+#inboxPanel { margin: 0; }
+.inbox-summary {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto 10px;
+ align-items: center;
+ gap: 12px;
+ padding: 11px 16px;
+ min-height: 54px;
+ list-style: none;
+}
+.inbox-summary::-webkit-details-marker { display: none; }
+.inbox-summary::after {
+ content: "";
+ justify-self: center;
+ width: 7px;
+ height: 7px;
+ border: solid currentColor;
+ border-width: 0 1.5px 1.5px 0;
+ transform: rotate(45deg) translate(-1px,-1px);
+}
+#inboxPanel[open] > .inbox-summary::after { transform: rotate(225deg) translate(-1px,-1px); }
+#inboxDraftCount {
+ padding: 4px 8px;
+ border-radius: 999px;
+ background: var(--green-light);
+ font-weight: 650;
+}
+#inboxDraftCount.inbox-has-drafts { color: #17311b; background: #d7ef96; }
+.inbox-panel-body { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.inbox-source-actions { justify-content: flex-end; }
+#inboxPending .inbox-batch-actions { margin: 9px 0 4px; }
+#inboxPending .inbox-batch-actions .actions { gap: 6px; }
+
+#overview[data-current-view="activity"] :is(#activityToolsToggle, #activityFiltersToggle) {
+ display: inline-block;
+ white-space: nowrap;
+}
+#overview[data-current-view="activity"] #activityToolsToggle[aria-expanded="false"] + #activityTools {
+ display: none;
+}
+#overview[data-current-view="activity"] #activityTools {
+ width: 100%;
+ padding: 8px 0 0;
+ gap: 7px;
+}
+#overview[data-current-view="activity"] .activity-filters {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto;
+ gap: 9px;
+ align-items: end;
+}
+#overview[data-current-view="activity"] .activity-filters > label { grid-column: auto; }
+#overview[data-current-view="activity"] #activityFilterOptions {
+ display: none;
+ grid-column: 1 / -1;
+ grid-template-columns: repeat(3, minmax(0,1fr));
+ gap: 8px;
+ padding: 10px;
+ border: 1px solid var(--line);
+ border-radius: 12px;
+}
+#overview[data-current-view="activity"] #activityFiltersToggle[aria-expanded="true"] ~ #activityFilterOptions { display: grid; }
+#overview[data-current-view="activity"] #activityFilterOptions > label { grid-column: auto; }
+#overview[data-current-view="activity"] #activityFilterOptions .report-toolbar {
+ grid-column: 1 / -1;
+ margin: 0;
+}
+#overview[data-current-view="activity"]:has(#activityRange option:checked:not([value="month"])) .report-toolbar {
+ display: none;
+}
+#overview[data-current-view="activity"] :has(> .activity-filters #activityFiltersToggle[aria-expanded="false"]) > #customActivityDates {
+ display: none;
+}
 
 @media (max-width: 730px) {
  #overview[data-current-view="activity"] .report-toolbar {
   margin-block: 12px 0;
  }
- #overview[data-current-view="activity"]:has(#activityRange option:checked:not([value="month"])) .report-toolbar { display: none; }
  #overview[data-current-view="activity"] .report-toolbar .period {
   min-height: 44px;
   padding: 0 0 0 12px;
@@ -21,12 +96,12 @@
  }
 
  #overview[data-current-view="activity"] #activityInbox {
-  padding: 12px 14px;
+  border-radius: 16px;
   background: color-mix(in srgb, var(--mobile-soft) 64%, var(--mobile-card));
  }
- #overview[data-current-view="activity"] #activityInbox .heading { gap: 5px; margin-bottom: 3px; }
- #overview[data-current-view="activity"] #activityInbox .heading > .actions { width: auto; gap: 5px; }
- #overview[data-current-view="activity"] #activityInbox .heading > .actions button { flex: 0 0 auto; }
+ .inbox-panel-body { border-color: var(--mobile-line); padding-inline: 13px; }
+ .inbox-summary { padding-inline: 13px; }
+ .inbox-source-actions { gap: 5px; }
  #overview[data-current-view="activity"] #inboxSettings {
   padding-inline: 8px;
   font-size: .72rem;
@@ -64,9 +139,7 @@
   border-top: 1.5px solid currentColor;
   transform: translate(6px, -3px) rotate(169deg);
  }
- #activityInbox:has(#captureHealth[hidden]) #inboxCaptureStatus { display: none; }
- #activityInbox #inboxPending .empty { padding-block: 0 3px; font-size: .79rem; }
- #activityInbox #inboxPending .actions { margin-block: 5px; gap: 6px; }
+ #activityInbox #inboxPending .empty { padding-block: 9px 2px; font-size: .79rem; }
  #overview[data-current-view="activity"] #activityInbox .inbox-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
  #overview[data-current-view="activity"] #activityInbox .inbox-item:has(input[type="checkbox"]) {
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -126,20 +199,11 @@
  #overview[data-current-view="activity"] :is(#activityFiltersToggle,#activityToolsToggle)[aria-expanded="true"] {
   background: var(--mobile-soft);
  }
- #overview[data-current-view="activity"] #activityFiltersToggle { display: block; white-space: nowrap; }
  #overview[data-current-view="activity"] #activityFilterOptions {
-  display: none;
- }
- #overview[data-current-view="activity"] .activity-filters:has(#activityFiltersToggle[aria-expanded="true"]) #activityFilterOptions {
-  display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
   gap: 7px;
-  padding: 8px;
-  border: 1px solid var(--mobile-line);
-  border-radius: 13px;
+  border-color: var(--mobile-line);
  }
- #overview[data-current-view="activity"] #activityFilterOptions > label { grid-column: auto; }
  #overview[data-current-view="activity"] #activityFilterOptions > label:has(#activityType) { display: none; }
  #overview[data-current-view="activity"] #activityTypeShortcuts {
   display: grid;
@@ -171,9 +235,6 @@
  #overview[data-current-view="activity"] #customActivityDates {
   gap: 7px;
   margin-top: 6px;
- }
- #overview[data-current-view="activity"] :has(> .activity-filters #activityFiltersToggle[aria-expanded="false"]) > #customActivityDates {
-  display: none;
  }
  #overview[data-current-view="activity"] #customActivityDates label {
   min-width: 0;

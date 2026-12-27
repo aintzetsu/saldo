@@ -195,18 +195,20 @@ function renderTrend(entries,month){
 
 function renderRecent(entries,accounts){
  const accountNames=new Map(accounts.map(a=>[a.id,a.name]));
- const month=$('month').value;
- const recent=entries.filter(entry=>entry.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+ const cutoff=today();
+ const recent=entries.filter(entry=>entry.date<=cutoff).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
  $('recentEntries').innerHTML=recent.map(entry=>{
   const kind=transactionType(entry);
   const description=accountNames.get(entry.account)||'';
-  const detail=[entry.date,description,kind==='transfer'?'Transfer':kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category].filter(Boolean).join(' · ');
+  const stamp=Date.parse(entry.date+'T00:00:00Z');
+  const date=entry.date===cutoff||!Number.isFinite(stamp)?'':activityDate.format(stamp);
+  const detail=[date,description,kind==='transfer'?'Transfer':kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category].filter(Boolean).join(' · ');
   const amount=(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount);
   const icon={expense:'↗',income:'↙',transfer:'↔',refund:'↶'}[kind];
   return '<div class="row recent-row '+kind+'"><i class="recent-icon" aria-hidden="true">'+icon+'</i>'+
    '<span>'+escapeText(entry.description)+'<em>'+escapeText(detail)+'</em></span>'+
    '<b>'+escapeText(amount)+'</b></div>';
- }).join('')||hint('No transactions for the reporting month.');
+ }).join('')||hint('Your latest transactions will appear here.');
 }
 
 function openFilteredActivity(month,category=''){

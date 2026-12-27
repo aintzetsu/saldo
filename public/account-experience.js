@@ -30,35 +30,45 @@
  let editing=null;
  let latestSave=null;
 
- function accountRecord(account){
+ function accountRecord(account,condensed,openAccount){
   const id=escapeText(account.id), name=escapeText(account.name), amount=escapeText(money(balance(db,account.id)));
-  const type=escapeText(account.type)+(account.archived===true?' · Archived':'');
-  return '<div class="account-record row">'+
-   '<a class="account-record-main" href="#activity" data-account-activity="'+id+'"><span>'+name+'<em>'+type+'</em></span>'+
-   '<b class="account-record-amount">'+amount+'</b></a>'+
-   '<div class="actions account-record-actions"><button type="button" class="light" data-account-edit="'+id+'" aria-label="'+escapeText('Edit '+account.name)+'">Edit</button>'+
-   (account.archived===true
+  const archived=account.archived===true;
+  const type=escapeText(account.type)+(archived?' · Archived':'');
+  const accountType=account.type==='Bank'?'bank':account.type==='E-wallet'?'wallet':account.type==='Cash'?'cash':'other';
+  const controls=condensed?'':'<details class="account-controls" name="account-actions" data-account-controls="'+id+'"'+
+   (openAccount===account.id?' open':'')+'><summary aria-label="'+escapeText('Manage '+account.name)+'">Manage</summary>'+
+   '<div class="actions account-record-actions"><button type="button" class="light" data-account-edit="'+id+'" aria-label="'+escapeText('Edit '+account.name)+'">Edit account</button>'+
+   (archived
     ?'<button type="button" class="light" data-account-restore="'+id+'" aria-label="'+escapeText('Restore '+account.name)+'">Restore</button>'
-    :'<button type="button" class="light" data-account-reconcile="'+id+'" aria-label="'+escapeText('Reconcile '+account.name)+'">Reconcile</button>')+
-   '</div></div>';
+    :'<button type="button" class="light" data-account-reconcile="'+id+'" aria-label="'+escapeText('Reconcile '+account.name)+'">Reconcile statement</button>')+
+   '</div></details>';
+  return '<div class="account-record row" data-account-type="'+accountType+'">'+
+   '<a class="account-record-main" href="#activity" data-account-activity="'+id+'"><span>'+name+'<em>'+type+'</em></span>'+
+   '<b class="account-record-amount">'+amount+'</b></a>'+controls+'</div>';
  }
 
- function renderAccountList(){
+ function accountListState(){
+  return {
+   archivedOpen:$('archivedAccounts')?.open,
+   openAccount:$('accountList').querySelector('.account-controls[open]')?.dataset.accountControls
+  };
+ }
+ function renderAccountList({archivedOpen,openAccount}=accountListState()){
   const active=activeAccounts();
   const archived=db.accounts.filter(account=>account.archived===true);
-  const expanded=$('archivedAccounts')?.open;
-  const condensed=($('overview').dataset.currentView||'overview')==='overview';
-  $('accountList').innerHTML=(active.map(accountRecord).join('')||hint(archived.length
-   ?'Restore an archived account or add an account to record new transactions.'
-   :'Add a bank account, e-wallet, or cash wallet with its opening balance.'))+
-   (archived.length?'<details id="archivedAccounts"'+(expanded?' open':'')+'><summary>Archived accounts ('+archived.length+')</summary>'+
-    '<p class="empty">Archived accounts keep their history and stay in the combined balance.</p>'+archived.map(accountRecord).join('')+'</details>':'');
+  const onAccounts=$('overview').dataset.currentView==='accounts', condensed=!onAccounts;
+  const rows=accounts=>accounts.map(account=>accountRecord(account,condensed,openAccount)).join('');
+  $('accountList').innerHTML=(rows(active)||hint(archived.length
+   ?'No active accounts. Restore an archived account or add one.'
+   :'Add a bank account, e-wallet, or cash wallet.'))+
+   (archived.length?'<details id="archivedAccounts"'+(archivedOpen?' open':'')+'><summary>Archived accounts ('+archived.length+')</summary>'+
+    '<p class="empty">Archived balances are included in the combined balance.</p>'+rows(archived)+'</details>':'');
   $('accountList').classList.toggle('compact-account-list',condensed);
-  $('startLedger').hidden=active.length>0;
+  $('startLedger').hidden=onAccounts||active.length>0;
   $('startLedger').textContent=db.accounts.length?'Add account':'Add your first account';
   $('quick').hidden=$('newEntry').hidden=!active.length;
-  $('newAccount').hidden=!active.length;
-  $('cashBtn').hidden=active.some(account=>account.type==='Cash');
+  $('newAccount').hidden=!onAccounts&&!active.length;
+  $('cashBtn').hidden=onAccounts||active.some(account=>account.type==='Cash');
  }
 
  function dismissKey(){return 'saldo-checklist-dismissed-'+window.saldoAccount.owner}
@@ -72,15 +82,14 @@
    {label:'Record a transaction',done:db.entries.length>0,action:'transaction'},
    {label:'Set a budget',done:hasBudget,action:'budget'}
   ];
-  const completed=steps.filter(step=>step.done).length;
-  addOnboarding.hidden=($('overview').dataset.currentView||'overview')!=='overview'||completed===steps.length||checklistDismissed();
+  const remaining=steps.filter(step=>!step.done);
+  addOnboarding.hidden=($('overview').dataset.currentView||'overview')!=='overview'||!remaining.length||checklistDismissed();
   if(addOnboarding.hidden)return;
-  addOnboarding.innerHTML='<div class="heading"><h2>Get started</h2><button type="button" class="light" data-checklist="dismiss">Dismiss</button></div>'+
-   '<p class="checklist-status">'+completed+' of '+steps.length+' complete</p>'+
-   '<ol class="checklist">'+steps.map(step=>'<li>'+
-    (step.done?'<span>'+step.label+' <span class="checklist-status">· Done</span></span>'
-     :'<button type="button" class="light" data-checklist="'+step.action+'">'+step.label+'</button>')+
-    '</li>').join('')+'</ol>';
+  const open=$('saldoSetup')?.open??!db.accounts.length;
+  const count=remaining.length+' '+(remaining.length===1?'step':'steps')+' left';
+  addOnboarding.innerHTML='<details id="saldoSetup"'+(open?' open':'')+'><summary>Finish setting up <span class="checklist-status">'+count+'</span></summary>'+
+   '<div class="actions">'+remaining.map(step=>'<button type="button" class="light" data-checklist="'+step.action+'">'+step.label+'</button>').join('')+
+   '<button type="button" class="light" data-checklist="dismiss">Dismiss setup</button></div></details>';
  }
  addOnboarding.onclick=event=>{
   const action=event.target.closest('[data-checklist]')?.dataset.checklist;
@@ -365,8 +374,9 @@
 
  renderActivity=function(){baseRenderActivity();renderRunningBalances()};
  render=function(){
+  const accountsState=accountListState();
   baseRender();
-  renderAccountList();
+  renderAccountList(accountsState);
   renderChecklist();
   refreshSaveNotice();
  };

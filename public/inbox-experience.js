@@ -4,14 +4,16 @@
  const host=$('activityInbox');
  if(!host)return;
 
- host.innerHTML='<div class="heading"><h2 id="inboxTitle">Activity Inbox</h2>'+
-  '<div class="actions"><button type="button" class="light" id="inboxRefresh">Refresh inbox</button>'+
-  '<button type="button" class="light" id="inboxSettings">iPhone capture</button></div></div>'+
-  '<p class="card-note" id="inboxCaptureStatus"></p>'+
+ host.innerHTML='<details id="inboxPanel">'+
+  '<summary class="inbox-summary"><span id="inboxTitle">Activity Inbox</span><span id="inboxDraftCount" class="card-note"></span></summary>'+
+  '<div class="inbox-panel-body">'+
+  '<div class="actions inbox-source-actions"><button type="button" class="light" id="inboxRefresh">Refresh inbox</button>'+
+  '<button type="button" class="light" id="inboxSettings">iPhone capture</button></div>'+
   '<details id="captureHealth" hidden><summary>Capture health</summary><div id="captureHealthRows"></div></details>'+
   '<p class="card-note" id="inboxNotice" role="status"></p>'+
   '<div id="inboxPending"></div>'+
-  '<details id="inboxHistory" hidden><summary>Recently reviewed</summary><div id="inboxReviewed"></div></details>';
+  '<details id="inboxHistory" hidden><summary>Recently reviewed</summary><div id="inboxReviewed"></div></details>'+
+  '</div></details>';
 
  const editor=document.createElement('dialog');
  editor.setAttribute('aria-labelledby','inboxEditorTitle');
@@ -41,6 +43,7 @@
  const showAmount=value=>hasMoney(value)?money(value):'Amount needed';
  const showDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value:'Date needed';
  const selectedDrafts=new Set();
+ let bulkReview=false;
  let busy=false;
  let refreshing=false;
 
@@ -113,10 +116,10 @@
   }
  }
 
- function row(item,pending){
+ function row(item,pending,selectable=false){
   const line=[showDate(item.date),accountName(item.accountId),showAmount(item.amount)].join(' · ');
   return '<div class="row inbox-item">'+
-   (pending?'<label class="check-control"><input type="checkbox" data-select-draft="'+escapeText(item.id)+'" aria-label="Select '+escapeText(item.description)+'"'+(selectedDrafts.has(item.id)?' checked':'')+'></label>':'')+
+   (selectable?'<label class="check-control"><input type="checkbox" data-select-draft="'+escapeText(item.id)+'" aria-label="Select '+escapeText(item.description)+'"'+(selectedDrafts.has(item.id)?' checked':'')+'></label>':'')+
    '<span>'+escapeText(item.description||'Transaction alert')+'<em>'+escapeText(line)+'</em>'+
    (item.reason&&pending?'<em>'+escapeText(item.reason)+'</em>':'')+'</span>'+
    (pending?'<button type="button" class="light" data-inbox-review="'+escapeText(item.id)+'">Review</button>':
@@ -125,20 +128,23 @@
 
  function renderInbox(){
   const sources=captureSources();
-  $('inboxCaptureStatus').textContent=sources.length
-   ?sources.map(source=>source.label+' → '+accountName(source.accountId)).join(' · ')
-   :'Send iPhone alerts or import a statement to collect transactions for review.';
   const items=itemRows();
   const pending=items.filter(item=>item.status==='pending');
   const recent=items.filter(item=>item.status!=='pending').slice(0,8);
   const pendingIds=new Set(pending.map(item=>item.id));
   for(const id of selectedDrafts)if(!pendingIds.has(id))selectedDrafts.delete(id);
+  if(!pending.length)bulkReview=false;
+  const draftCount=$('inboxDraftCount');
+  draftCount.textContent=pending.length?pending.length+' to review':'No drafts';
+  draftCount.classList.toggle('inbox-has-drafts',pending.length>0);
   $('inboxPending').innerHTML=pending.length
-   ?'<p class="card-note">'+pending.length+' '+(pending.length===1?'draft':'drafts')+' to review</p>'+
-    '<div class="actions"><button type="button" class="light" id="inboxSelect">Select up to 100</button>'+
-    '<button type="button" class="light" id="inboxBatch"'+(selectedDrafts.size?'':' disabled')+'>Review selected ('+selectedDrafts.size+')</button></div>'+
-    pending.map(item=>row(item,true)).join('')
-   :hint('No drafts to review.');
+   ?'<div class="actions inbox-batch-actions"><button type="button" class="light" id="inboxToggleBulk" aria-expanded="'+bulkReview+'" aria-controls="inboxBatchToolbar">'+
+    (bulkReview?'Done selecting':'Select drafts')+'</button>'+
+    '<div class="actions" id="inboxBatchToolbar"'+(bulkReview?'':' hidden')+'><button type="button" class="light" id="inboxSelect">'+
+    (selectedDrafts.size?'Clear selection':'Select up to 100')+'</button>'+
+    '<button type="button" class="light" id="inboxBatch"'+(selectedDrafts.size?'':' disabled')+'>Review selected ('+selectedDrafts.size+')</button></div></div>'+
+    pending.map(item=>row(item,true,bulkReview)).join('')
+   :hint('New alerts and imported drafts appear here.');
   $('inboxHistory').hidden=!recent.length;
   $('inboxReviewed').innerHTML=recent.map(item=>row(item,false)).join('');
   $('captureHealth').hidden=!sources.length;
@@ -392,10 +398,18 @@
  }
 
  $('inboxPending').onclick=event=>{
+  if(event.target.closest('#inboxToggleBulk')){
+   bulkReview=!bulkReview;
+   if(!bulkReview)selectedDrafts.clear();
+   renderInbox();
+   $('inboxToggleBulk').focus();
+   return;
+  }
   if(event.target.closest('#inboxSelect')){
    if(selectedDrafts.size)selectedDrafts.clear();
    else for(const draft of itemRows().filter(item=>item.status==='pending').slice(0,100))selectedDrafts.add(draft.id);
    renderInbox();
+   $('inboxSelect').focus();
    return;
   }
   if(event.target.closest('#inboxBatch')&&selectedDrafts.size){
@@ -405,7 +419,7 @@
     '<div id="batchCategoryFields">'+label('Category','<input id="batchCategory" maxlength="60" required>')+'</div>',
     '<button type="submit">Apply to selected drafts</button>',
     ()=>submitEditor('inboxBatch',{ids:[...selectedDrafts],decision:$('batchDecision').value,category:$('batchCategory').value},
-     'Selected drafts updated.',()=>{selectedDrafts.clear();editor.close();renderInbox()}));
+     'Selected drafts updated.',()=>{bulkReview=false;selectedDrafts.clear();editor.close();renderInbox()}));
    window.saldoTracking?.categoryDropdown($('batchCategory'),{eligible:()=>$('batchDecision').value==='category'});
    $('batchDecision').onchange=()=>{
     $('batchCategoryFields').hidden=$('batchDecision').value!=='category';
@@ -426,6 +440,7 @@
   const button=$('inboxBatch');
   button.textContent='Review selected ('+selectedDrafts.size+')';
   button.disabled=!selectedDrafts.size;
+  $('inboxSelect').textContent=selectedDrafts.size?'Clear selection':'Select up to 100';
  };
  $('captureHealthRows').onclick=event=>{
   const button=event.target.closest('[data-test-capture]');

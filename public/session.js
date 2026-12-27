@@ -12,9 +12,11 @@ const inboxRequest=body=>accountRequest(body);
 function setLedgerSync(state){
  const status=element('ledgerSyncStatus');
  if(state==='synced'&&window.saldoSyncRecovery?.pending()){
+  status.dataset.state='pending';
   status.textContent='Unsaved changes are waiting for review.';
   return;
  }
+ status.dataset.state=state;
  const time=new Intl.DateTimeFormat('en-PH',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Manila'}).format(Date.now());
  status.textContent=state==='saving'?'Saving changes…':state==='failed'?'Changes need attention. Check the error and try again.':
   'Ledger synced at '+time+' PHT';

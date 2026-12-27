@@ -22,64 +22,64 @@
  const overview = panels('ledgerInsights','overview',
   article('dailySnapshot','Today')+'<div id="dailySnapshotRows"></div>'+action('overviewCheckup','Balance checkup')+'</article>'+
   article('weeklyRecap','Weekly recap')+'<div id="weeklyRecapRows"></div></article>');
- const balanceCard=get('overview').querySelector('.balance');
- balanceCard.after(overview);
+ const workspace=get('overview');
+ const balanceCard=workspace.querySelector('.balance');
+ const snapshot=get('overviewSnapshot');
+ const overviewReports=get('overviewReports');
+ overviewReports.append(overview);
  const phoneLayout=matchMedia('(max-width: 730px)');
- const intro=get('overview').querySelector('.intro');
+ const intro=workspace.querySelector('.intro');
  const header=document.querySelector('.site-header-inner');
- const insightsGrid=get('overview').querySelector('.insights-grid');
- const recent=get('recentEntries').closest('article');
  const actions=get('ledgerActions');
  const privacy=get('privacyToggle');
- const phonePulse=panels('phonePulse','overview',
+ const monthToolbar=workspace.querySelector('.report-toolbar');
+ const highlights=panels('overviewHighlights','overview',
   '<div class="pulse-board"><div><h2>Spent today</h2><strong id="phoneDailySpend"></strong></div>'+
   '<div><h2>Spent this week</h2><strong id="phoneWeeklySpend"></strong><div id="phoneWeekBars" role="img" hidden></div></div></div>'+
   '<a id="phoneInboxLink" href="#activity" hidden></a>');
- const breakdown=document.createElement('details');
- breakdown.id='phoneBreakdown';
- breakdown.dataset.view='overview';
- breakdown.innerHTML='<summary>Daily and weekly breakdown</summary>';
+ snapshot.append(highlights);
+ get('phoneInboxLink').onclick=()=>{const inbox=get('inboxPanel');if(inbox)inbox.open=true};
  get('phoneLogout').onclick=()=>get('logout').click();
  const shortDate=new Intl.DateTimeFormat('en-PH',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
- function placeMobileLayout(){
+ function placeOverview(){
   const phone=phoneLayout.matches;
-  const home=get('overview').dataset.currentView==='overview';
+  const home=workspace.dataset.currentView==='overview';
   if(phone)header.querySelector('.brand').after(privacy);
   else get('startLedger').after(privacy);
+  if(home){
+   snapshot.prepend(balanceCard);
+   overviewReports.querySelector('summary').after(monthToolbar);
+  }else{
+   snapshot.before(balanceCard);
+   get('activityFilterOptions').append(monthToolbar);
+  }
   if(phone&&home)balanceCard.after(actions);
   else intro.append(actions);
-  if(phone&&home){
-   actions.after(phonePulse);
-   phonePulse.after(recent,breakdown);
-   breakdown.append(overview);
-   breakdown.after(get('saldoOnboarding'));
-  }else{
-   intro.after(get('saldoOnboarding'));
-   balanceCard.after(overview);
-   insightsGrid.append(recent);
-  }
+  overviewReports.after(get('saldoOnboarding'));
   const stamp=today();
   get('phoneToday').hidden=!phone||!home;
   get('phoneToday').dateTime=stamp;
   get('phoneToday').textContent=shortDate.format(new Date(stamp+'T00:00:00Z'));
-  phonePulse.hidden=breakdown.hidden=!phone||!home;
  }
- phoneLayout.addEventListener('change',placeMobileLayout);
- window.addEventListener('hashchange',placeMobileLayout);
- placeMobileLayout();
+ phoneLayout.addEventListener('change',placeOverview);
+ window.addEventListener('hashchange',placeOverview);
+ placeOverview();
  const reports = panels('ledgerReports','activity',
   article('activityReport','Reports and history')+'<div class="actions">'+action('exportFiltered','Export filtered CSV')+
   action('showTransferPairs','Transfer pairs')+'</div>'+
   '<details><summary>Transaction change history</summary><div id="activityHistoryRows"></div></details></article>');
  get('activityWorkspace').closest('article').after(reports);
+ const planningFold=(title,body)=>'<details class="workspace-fold"><summary>'+title+'</summary>'+body+'</details>';
  panels('ledgerPlanningMore','planning',
   article('safeSpend','Safe to spend')+'<div id="safeSpendRows"></div>'+action('editSafeSpend','Choose accounts and buffer')+'</article>'+
-  article('renewalChanges','Subscription price changes')+'<div id="renewalChangesRows"></div></article>'+
-  article('monthClose','Month-end close')+label('Month',input('closeMonth','type="month"'))+
-  '<div id="monthCloseRows"></div>'+action('editMonthClose','Review month-end checklist')+'</article>');
- panels('ledgerSettingsMore','settings',
+  planningFold('Subscription price changes','<div id="renewalChangesRows"></div>')+
+  planningFold('Month-end close',label('Month',input('closeMonth','type="month"'))+
+   '<div id="monthCloseRows"></div>'+action('editMonthClose','Review month-end checklist')));
+ get('planningPaydayCard')?.after(get('safeSpend'));
+ const settingsMore=panels('ledgerSettingsMore','settings',
   article('merchantAliases','Merchant aliases')+'<p class="card-note">Group alternate merchant names in spending summaries and search.</p>'+
   '<div id="merchantAliasesRows"></div>'+action('addMerchantAlias','Add merchant alias')+'</article>');
+ get('settingsAutomation')?.append(settingsMore);
  const entryEditor=get('entryEditor');
  const nav=document.querySelector('.ledger-nav');
  nav.setAttribute('aria-label','Saldo sections');
@@ -167,7 +167,9 @@
   get('checkupActivity').onclick=openActivity;
   get('checkupInbox').onclick=()=>{
    openActivity();
-   requestAnimationFrame(()=>get('inboxPending').closest('article')?.scrollIntoView({block:'start'}));
+   const inbox=get('inboxPanel');
+   if(inbox)inbox.open=true;
+   requestAnimationFrame(()=>get('activityInbox')?.scrollIntoView({block:'start'}));
   };
   renderCheckup();
  }
@@ -210,10 +212,9 @@
   }
   const due=window.saldoPlanningTools.dueItems(db,now,plan.date);
   const active=new Set(db.accounts.filter(account=>!account.archived).map(account=>account.id));
-  const dueMarkup='<h3>Due through payday</h3>'+(
+  const dueMarkup=due.length?'<details class="payday-due"><summary>Due through payday ('+due.length+')</summary>'+(
    due.map(item=>row(item.name,item.date+' · '+(active.has(item.account)?accountLabel(item.account):'Choose a payment account')+
-    (item.renewal?' · Subscription':''),money(item.amount))).join('')||
-   hint('No unpaid bills or renewals through payday.'));
+    (item.renewal?' · Subscription':''),money(item.amount))).join(''))+'</details>':'';
   if(!config?.accountIds?.length){
    get('safeSpendRows').innerHTML=hint('Choose which accounts to include in Safe to Spend.')+dueMarkup;
    return;

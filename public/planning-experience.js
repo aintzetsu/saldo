@@ -76,17 +76,20 @@
  host.dataset.view = 'planning';
  host.setAttribute('aria-label','Bills, payday, budgets, and goals');
  host.innerHTML =
-  '<article>' + heading('Upcoming bills',button('Add bill','add-bill')) +
-   '<p class="card-note">Unpaid bills and subscription renewals for the next 30 days.</p>' +
-   '<div id="planningDue"></div><details id="planningManageBills"><summary>Manage one-time bills</summary><div id="planningBills"></div></details>' +
+  '<article id="planningBillsCard">' + heading('Upcoming bills',button('Add bill','add-bill')) +
+   '<div id="planningDue"></div><details id="planningMoreDue" class="planning-subdetails" hidden>'+
+   '<summary id="planningMoreDueLabel"></summary><div id="planningDueRest"></div></details>'+
+   '<details id="planningManageBills" class="planning-subdetails"><summary>Manage one-time bills</summary><div id="planningBills"></div></details>' +
    '<p id="planningNotice" role="status"></p></article>' +
-  '<article>' + heading('Balance through payday',button('Set payday','payday')) +
-   '<div id="planningForecast"></div></article>' +
-  '<article>' + heading('Monthly category budgets',button('Add budget','add-budget')) +
-   label('Budget month',input('planningBudgetMonth','type="month"')) +
-   '<p class="card-note" id="planningBudgetDays"></p><div id="planningBudgets"></div></article>' +
-  '<article>' + heading('Savings goals',button('Add goal','add-goal')) +
-   '<p class="card-note">Track your progress by entering the amount you’ve set aside.</p><div id="planningGoals"></div></article>';
+  '<article id="planningPaydayCard">' + heading('Balance through payday',button('Set payday','payday')) +
+   '<div id="planningForecast"></div><details id="planningForecastDetail" class="planning-subdetails" hidden>'+
+   '<summary>Forecast breakdown</summary><div id="planningForecastRows"></div></details></article>' +
+  '<details class="workspace-fold"><summary>Monthly category budgets</summary><div class="workspace-fold-body">' +
+   '<div class="planning-card-actions">'+label('Budget month',input('planningBudgetMonth','type="month"')) +
+   button('Add budget','add-budget')+'</div>'+
+   '<p class="card-note" id="planningBudgetDays"></p><div id="planningBudgets"></div></div></details>' +
+  '<details class="workspace-fold"><summary>Savings goals</summary><div class="workspace-fold-body">' +
+   '<div class="planning-card-actions">'+button('Add goal','add-goal')+'</div><div id="planningGoals"></div></div></details>';
  document.querySelector('#overview [data-view~="planning"]').before(host);
  $('planningBudgetMonth').value = todayMonth();
 
@@ -100,13 +103,15 @@
  function renderDue() {
   const start = today();
   const items = dueItems(db,start,addDays(start,30));
-  const next = items[0];
-  $('planningDue').innerHTML = (next ? items.slice(0,10).map((item,index) =>
-   editableRow(item.name,(index === 0 ? 'Next up · ' : '') + showDate(item.date),money(item.amount),
-    item.renewal ? 'Record renewal' : 'Edit bill',item.renewal ? 'record-renewal' : 'edit-bill',
-    item.renewal ? renewalKey(item.id,item.date) : item.id)).join('') :
-   hint('No unpaid bills or renewals in the next 30 days.')) +
-   (items.length > 10 ? hint(String(items.length-10) + ' more due this period. See the calendar or manage one-time bills below.') : '');
+  const renderItem = item => item.renewal
+   ? editableRow(item.name,showDate(item.date),money(item.amount),'Record renewal','record-renewal',renewalKey(item.id,item.date))
+   : row(item.name,showDate(item.date),money(item.amount));
+  $('planningDue').innerHTML = items.slice(0,2).map(renderItem).join('') ||
+   hint('No unpaid bills or renewals in the next 30 days.');
+  const remaining = items.slice(2);
+  $('planningMoreDue').hidden = !remaining.length;
+  $('planningMoreDueLabel').textContent = remaining.length === 1 ? '1 more bill or renewal' : remaining.length + ' more bills and renewals';
+  $('planningDueRest').innerHTML = remaining.map(renderItem).join('');
   const bills = [...(db.plannedBills || [])].sort((a,b) => a.date.localeCompare(b.date));
   $('planningManageBills').hidden = !bills.length;
   $('planningBills').innerHTML = bills.map(bill =>
@@ -115,13 +120,15 @@
 
  function renderForecast() {
   const plan = db.paydayPlan, now = today();
+  $('planningForecastDetail').hidden = !plan || plan.date < now;
   if (!plan || plan.date < now) {
-   $('planningForecast').innerHTML = hint('Set your next payday and the income you still expect to receive.');
+   $('planningForecast').innerHTML = hint('Set your next payday to see your projected balance.');
+   $('planningForecastRows').replaceChildren();
    return;
   }
   const {current,scheduled,bills,projected} = forecast(db,now,plan);
-  $('planningForecast').innerHTML =
-   row('Projected balance',showDate(plan.date),money(projected)) +
+  $('planningForecast').innerHTML = row('Projected balance',showDate(plan.date),money(projected));
+  $('planningForecastRows').innerHTML =
    row('Balance today','Recorded through today',money(current)) +
    (scheduled ? row('Future ledger entries','Already recorded through payday',money(scheduled)) : '') +
    row('Expected income','Still to receive',money(plan.income)) +
@@ -327,7 +334,7 @@
 
  async function recordRenewal(control) {
   const [id,date] = JSON.parse(control.dataset.planId);
-  const notice = $('planningNotice');
+  const notice = control.closest('#calendar') ? $('subscriptionNotice') : $('planningNotice');
   control.disabled = true;
   notice.textContent = '';
   try {
