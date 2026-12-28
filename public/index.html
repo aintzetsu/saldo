@@ -19,21 +19,44 @@
  <link rel="stylesheet" href="/mobile-sections.css">
  <link rel="stylesheet" href="/accounts.css">
  <link rel="stylesheet" href="/overview.css">
+ <link rel="preload" href="/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+ <link rel="stylesheet" href="/design.css">
  <script src="/assets/passkey.js" defer></script>
  <script src="session.js" defer></script>
 </head>
 <body>
+ <svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H15v-7H9v7H3Z"/></symbol>
+  <symbol id="i-accounts" viewBox="0 0 24 24"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h15v10H6a3 3 0 0 1-3-3V7m18 6h-5v4h5"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4M4 17l4-4M20 7l-4 4"/></symbol>
+  <symbol id="i-planning" viewBox="0 0 24 24"><path d="M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h6m5 0h5M4 17h3m5 0h8M15 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.6 14A9 9 0 0 1 10 3.4 9 9 0 1 0 20.6 14Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M14 12a5.5 5.5 0 1 0-2-2l-9 9v2h5v-3h3v-3Zm2-5h.2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20v-6m7 6V4m7 16V9"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6q0 6 8 10 8-4 8-10V6Zm-3 9 2 2 4-4"/></symbol>
+  <symbol id="i-backup" viewBox="0 0 24 24"><path d="M4 15a5 5 0 0 1 2-9 7 7 0 0 1 13 3 4 4 0 0 1 1 7m-8-6v11m-4-4 4 4 4-4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M2 5h20v14H2Zm4 5h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM8 12l3 3 5-6"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2ZM9 10h6m-6 4h4"/></symbol>
+  <symbol id="i-goal" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Zm-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 14 6 4h12l3 10v6H3Zm0 0h5l2 3h4l2-3h5"/></symbol>
+ </svg>
  <header class="site-header">
   <div class="site-header-inner">
-   <div class="brand"><button type="button" class="mark" id="themeToggle" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">◒</button><span>saldo</span></div>
+   <div class="brand"><svg class="crest" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="13" fill="currentColor"/><circle cx="25" cy="12" r="4" fill="#ffca78"/><path d="M7 21c5 0 8-5 13-5 6 0 7 4 13 4M7 27c5 0 8-5 13-5 6 0 7 4 13 4M12 31c3-1 5-3 8-3s5 2 8 2" stroke="#c5f5da" stroke-width="2.7" stroke-linecap="round"/></svg><span>saldo</span></div>
+   <button type="button" class="mark" id="themeToggle" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode"><svg class="ui-icon moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ui-icon sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
    <nav class="ledger-nav" aria-label="Ledger">
-    <a href="#overview"><span class="tab-icon home-icon" aria-hidden="true"></span>Overview</a>
-    <a href="#accounts"><span class="tab-icon accounts-icon" aria-hidden="true"></span>Accounts</a>
-    <a href="#activity"><span class="tab-icon activity-icon" aria-hidden="true"></span>Activity</a>
-    <a href="#planning"><span class="tab-icon planning-icon" aria-hidden="true"></span>Planning</a>
-    <a href="#settings"><span class="tab-icon settings-icon" aria-hidden="true"></span>Settings</a>
+    <a href="#overview"><svg class="ui-icon overview" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a>
+    <a href="#accounts"><svg class="ui-icon accounts" aria-hidden="true"><use href="#i-accounts"/></svg>Accounts</a>
+    <a href="#activity"><svg class="ui-icon activity" aria-hidden="true"><use href="#i-activity"/></svg>Activity</a>
+    <a href="#planning"><svg class="ui-icon planning" aria-hidden="true"><use href="#i-planning"/></svg>Planning</a>
+    <a href="#settings"><svg class="ui-icon settings" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
    </nav>
-   <button id="logout" class="light private" hidden>Sign out</button>
+   <button id="logout" class="light private" hidden><svg class="ui-icon logout" aria-hidden="true"><use href="#i-logout"/></svg>Sign out</button>
   </div>
  </header>
  <main id="startup" class="startup-layout">
@@ -53,7 +76,7 @@
        <span>Continue with email</span>
        <span class="action-arrow" aria-hidden="true">→</span>
       </button>
-      <button type="button" id="passLogin" class="light">Sign in with a passkey</button>
+      <button type="button" id="passLogin" class="light"><svg class="ui-icon key" aria-hidden="true"><use href="#i-key"/></svg>Sign in with a passkey</button>
      </div>
      <details class="key-options">
       <summary>Use an account key</summary>
@@ -84,23 +107,15 @@
   </section>
   <aside class="signin-showcase" aria-labelledby="showcase-title">
    <div class="showcase-copy">
-    <h2 id="showcase-title">Your money<br> in one place.</h2>
-    <p>See what’s in your banks, e-wallets, and cash wallets, and track where it goes.</p>
+    <h2 id="showcase-title">Your money,<br> in one place.</h2>
+    <p>Track spending, plan for bills, and see what’s left across your banks, e-wallets, and cash.</p>
    </div>
-   <figure class="showcase-ledger">
-    <figcaption>Example ledger</figcaption>
-    <div class="sample-balance"><span>Combined balance</span><strong>₱24,850.00</strong></div>
-    <div class="sample-accounts">
-     <div><span class="sample-mark bank-mark" aria-hidden="true"></span><span>Savings</span><strong>₱20,000.00</strong></div>
-     <div><span class="sample-mark wallet-mark" aria-hidden="true"></span><span>E-wallet</span><strong>₱4,850.00</strong></div>
-    </div>
-   </figure>
   </aside>
  </main>
  <main id="overview" tabindex="-1" hidden>
   <div class="intro">
-   <h1 id="viewTitle" tabindex="-1">Money overview</h1>
-   <time id="phoneToday" hidden></time>
+   <div class="view-heading"><h1 id="viewTitle" tabindex="-1">Money overview</h1>
+    <time id="phoneToday" hidden></time></div>
    <div class="actions" id="ledgerActions">
     <button id="startLedger" hidden>Add your first account</button>
     <button type="button" class="light" id="privacyToggle" aria-pressed="false">Hide amounts</button>
@@ -133,7 +148,7 @@
   </div>
 
   <details id="overviewReports" data-view="overview">
-   <summary>Spending reports</summary>
+   <summary><svg class="ui-icon chart" aria-hidden="true"><use href="#i-chart"/></svg>Spending reports</summary>
    <div class="overview-charts">
    <article aria-labelledby="cash-flow-title">
     <div class="heading">
@@ -182,7 +197,7 @@
     </div>
    </div>
    <div class="activity-filters">
-    <label><span class="activity-search-label">Search</span><input id="activitySearch" type="search" placeholder="Description, category, or reference"></label>
+    <label><span class="activity-search-label">Search</span><input id="activitySearch" type="search" placeholder="Search transactions"></label>
     <button class="light" id="activityFiltersToggle" type="button" aria-controls="activityFilterOptions" aria-expanded="false">Filters</button>
     <div id="activityFilterOptions">
      <div id="activityTypeShortcuts" role="group" aria-label="Transaction type">
@@ -212,7 +227,7 @@
 
   <section class="grid tools workspace-fold-grid" aria-label="Planning tools" data-view="planning">
    <details class="workspace-fold">
-    <summary>Weekly spending</summary>
+    <summary><svg class="ui-icon chart" aria-hidden="true"><use href="#i-chart"/></svg>Weekly spending</summary>
     <div class="workspace-fold-body">
      <label>Reporting week<input type="date" id="weekDate"></label>
      <div id="weekly"></div>
@@ -220,14 +235,14 @@
     </div>
    </details>
    <details class="workspace-fold">
-    <summary>Balance checks</summary>
+    <summary><svg class="ui-icon check" aria-hidden="true"><use href="#i-check"/></svg>Balance checks</summary>
     <div class="workspace-fold-body">
      <div id="checks"></div>
      <button id="checkBtn" class="light">Balance checkup</button>
     </div>
    </details>
    <details class="workspace-fold">
-    <summary>Subscription calendar</summary>
+    <summary><svg class="ui-icon planning" aria-hidden="true"><use href="#i-planning"/></svg>Subscription calendar</summary>
     <div class="workspace-fold-body">
      <div class="planning-card-actions">
       <input type="month" id="calMonth" aria-label="Subscription month">
@@ -238,7 +253,7 @@
     </div>
    </details>
    <details id="reviewDetails" class="workspace-fold">
-    <summary>Transaction review</summary>
+    <summary><svg class="ui-icon receipt" aria-hidden="true"><use href="#i-receipt"/></svg>Transaction review</summary>
     <div class="workspace-fold-body">
      <div id="review"></div>
      <div id="reviewPages" class="actions activity-pages" aria-label="Review pages" hidden>
@@ -255,14 +270,14 @@
     <label class="theme-setting">Theme<select id="themePreference"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
    </article>
    <details class="workspace-fold">
-    <summary>Tracking automation</summary>
+    <summary><svg class="ui-icon bolt" aria-hidden="true"><use href="#i-bolt"/></svg>Tracking automation</summary>
     <div class="workspace-fold-body" id="settingsAutomation">
      <div class="planning-card-actions"><h2>Category rules</h2><button type="button" class="light" id="addTrackingRule">Add category rule</button></div>
      <div id="trackingRules"></div>
     </div>
    </details>
    <details class="workspace-fold">
-    <summary>Account and sign-in</summary>
+    <summary><svg class="ui-icon shield" aria-hidden="true"><use href="#i-shield"/></svg>Account and sign-in</summary>
     <div class="workspace-fold-body">
      <div class="settings-action-list">
       <button id="passRegister" class="light">Add a passkey</button>
@@ -272,7 +287,7 @@
     </div>
    </details>
    <details class="workspace-fold">
-    <summary>Backups</summary>
+    <summary><svg class="ui-icon backup" aria-hidden="true"><use href="#i-backup"/></svg>Backups</summary>
     <div class="workspace-fold-body settings-action-list">
      <button id="migrate" class="light">Import ledger backup</button>
      <button id="exportLedger" class="light">Download ledger backup</button>
@@ -280,7 +295,7 @@
    </details>
    <p id="toolStatus" role="status"></p>
    <details class="workspace-fold">
-    <summary>Shortcuts</summary>
+    <summary><svg class="ui-icon keyboard" aria-hidden="true"><use href="#i-keyboard"/></svg>Shortcuts</summary>
     <div class="workspace-fold-body">
      <p class="card-note">Bookmark <a href="?quick=expense">Quick expense</a> for direct access. On a keyboard, press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>.</p>
     </div>

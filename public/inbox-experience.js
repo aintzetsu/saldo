@@ -5,7 +5,7 @@
  if(!host)return;
 
  host.innerHTML='<details id="inboxPanel">'+
-  '<summary class="inbox-summary"><span id="inboxTitle">Activity Inbox</span><span id="inboxDraftCount" class="card-note"></span></summary>'+
+  '<summary class="inbox-summary"><span id="inboxTitle"><svg class="ui-icon inbox" aria-hidden="true"><use href="#i-inbox"/></svg>Activity Inbox</span><span id="inboxDraftCount" class="card-note"></span></summary>'+
   '<div class="inbox-panel-body">'+
   '<div class="actions inbox-source-actions"><button type="button" class="light" id="inboxRefresh">Refresh inbox</button>'+
   '<button type="button" class="light" id="inboxSettings">iPhone capture</button></div>'+

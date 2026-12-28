@@ -221,10 +221,7 @@ body:has(#overview:not([hidden])) .site-header-inner {
 body:has(#overview:not([hidden])) .brand {
  padding-inline: 10px;
 }
-body:has(#overview:not([hidden])) .mark {
- background: #d7ef96;
- color: #19382a;
-}
+
 .ledger-nav {
  flex-direction: column;
  align-items: stretch;
@@ -361,10 +358,7 @@ button.mark {
  border-color: transparent;
  line-height: 1;
 }
-button.mark:hover:not(:disabled) { background: #26674e; }
-body:has(#overview:not([hidden])) button.mark:hover:not(:disabled) { background: #e7f5bb; }
-button.mark:focus-visible { outline-offset: 4px; }
-body:has(#overview:not([hidden])) button.mark:focus-visible { outline-color: #d7ef96; }
+
 .theme-setting { max-width: 220px; }
 .filter-chip { border-radius: 16px; padding: 5px 9px; background: var(--green-light); font-size: .8rem; }
 .category-link {
@@ -429,7 +423,7 @@ dialog { background: var(--surface); }
  --green-dark: #edf5ee;
  --green-light: #263f32;
 }
-:root[data-theme="dark"] #gate .showcase-ledger { color: #172c24; }
+
 :root[data-theme="dark"] #gate .text-action { color: #c5e5c7; }
 :root[data-theme="dark"] #gate .email-action { color: #20331c; }
 :root[data-theme="dark"] #gate .light { color: #c5e5c7; }

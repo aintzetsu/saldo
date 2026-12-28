@@ -1,6 +1,6 @@
 'use strict';
 
-/* The mark controls appearance for guests and signed-in users. */
+/* Share the appearance preference across sign-in and the ledger. */
 (()=>{
  const root=document.documentElement;
  const system=matchMedia('(prefers-color-scheme: dark)');
@@ -12,6 +12,7 @@
  function applyTheme(){
   const dark=preference==='dark'||(preference==='system'&&system.matches);
   root.dataset.theme=dark?'dark':'light';
+  document.querySelector('meta[name="theme-color"]').content=dark?'#0d1b20':'#f4f8f8';
   const toggle=document.getElementById('themeToggle');
   if(toggle){
    toggle.setAttribute('aria-pressed',String(dark));

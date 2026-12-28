@@ -35,7 +35,7 @@
  const monthToolbar=workspace.querySelector('.report-toolbar');
  const highlights=panels('overviewHighlights','overview',
   '<div class="pulse-board"><div><h2>Spent today</h2><strong id="phoneDailySpend"></strong></div>'+
-  '<div><h2>Spent this week</h2><strong id="phoneWeeklySpend"></strong><div id="phoneWeekBars" role="img" hidden></div></div></div>'+
+  '<div><h2>Spent this week</h2><strong id="phoneWeeklySpend"></strong></div></div><div id="phoneWeekBars" role="img" hidden></div>'+
   '<a id="phoneInboxLink" href="#activity" hidden></a>');
  snapshot.append(highlights);
  get('phoneInboxLink').onclick=()=>{const inbox=get('inboxPanel');if(inbox)inbox.open=true};
@@ -57,7 +57,7 @@
   else intro.append(actions);
   overviewReports.after(get('saldoOnboarding'));
   const stamp=today();
-  get('phoneToday').hidden=!phone||!home;
+  get('phoneToday').hidden=!home;
   get('phoneToday').dateTime=stamp;
   get('phoneToday').textContent=shortDate.format(new Date(stamp+'T00:00:00Z'));
  }
@@ -69,7 +69,7 @@
   action('showTransferPairs','Transfer pairs')+'</div>'+
   '<details><summary>Transaction change history</summary><div id="activityHistoryRows"></div></details></article>');
  get('activityWorkspace').closest('article').after(reports);
- const planningFold=(title,body)=>'<details class="workspace-fold"><summary>'+title+'</summary>'+body+'</details>';
+ const planningFold=(title,body)=>'<details class="workspace-fold"><summary>'+(title==='Month-end close'?'<svg class="ui-icon check" aria-hidden="true"><use href="#i-check"/></svg>':'<svg class="ui-icon activity" aria-hidden="true"><use href="#i-activity"/></svg>')+title+'</summary>'+body+'</details>';
  panels('ledgerPlanningMore','planning',
   article('safeSpend','Safe to spend')+'<div id="safeSpendRows"></div>'+action('editSafeSpend','Choose accounts and buffer')+'</article>'+
   planningFold('Subscription price changes','<div id="renewalChangesRows"></div>')+
@@ -193,7 +193,9 @@
    shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z'))+' '+money(amount)).join(', '));
   bars.innerHTML=bars.hidden?'':dayTotals.map((amount,index)=>
    '<span title="'+escapeText(shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z'))+' · '+money(amount))+
-   '" style="--bar-size:'+Math.max(12,Math.round(100*Math.abs(amount)/peak))+'%"'+(amount<0?' class="refund-bar"':'')+'></span>').join('');
+   '" class="'+(amount<0?'refund-bar ':'')+(dateShift(start,index)===now?'today':'')+
+   '" style="--bar-size:'+(amount?Math.max(5,Math.round(100*Math.abs(amount)/peak)):0)+'%"><i></i>'+
+   shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z')).slice(0,3)+'</span>').join('');
   const inboxLink=get('phoneInboxLink');
   inboxLink.hidden=!pending.length;
   inboxLink.textContent=pending.length===1?'1 alert to review':pending.length+' alerts to review';

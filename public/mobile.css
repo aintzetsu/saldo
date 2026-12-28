@@ -34,13 +34,7 @@
   padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
  }
  body:has(#overview:not([hidden])) .brand { gap: 9px; font-size: 1.65rem; }
- body:has(#overview:not([hidden])) .brand .mark {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #dbf875;
-  color: #15362a;
- }
+
  body:has(#overview:not([hidden])) #logout { display: none; }
  #overview #phoneLogout { display: inline-block; margin-top: 14px; }
 
@@ -70,20 +64,7 @@
  }
  .ledger-nav a[aria-current="page"],
  :root[data-theme="dark"] .ledger-nav a[aria-current="page"] { background: #d5f66d; color: #16311d; }
- .tab-icon { display: block; position: relative; width: 20px; height: 20px; }
- .tab-icon::before, .tab-icon::after { position: absolute; content: ""; }
- .home-icon::before {
-  width: 11px; height: 11px; inset: 4px auto auto 4px; border: 1.6px solid currentColor;
-  border-bottom: 0; border-right: 0; border-radius: 3px 0 0; transform: rotate(45deg);
- }
- .home-icon::after { inset: 9px 4px 2px; border: 1.6px solid currentColor; border-top: 0; border-radius: 0 0 3px 3px; }
- .accounts-icon::before { inset: 4px 1px 3px; border: 1.6px solid currentColor; border-radius: 4px; }
- .accounts-icon::after { width: 8px; height: 1.6px; background: currentColor; inset: 9px auto auto 5px; border-radius: 1px; }
- .activity-icon::before { inset: 6px 2px auto; height: 1.6px; background: currentColor; box-shadow: 0 5px currentColor, 0 10px currentColor; }
- .planning-icon::before { inset: 4px 2px 2px; border: 1.6px solid currentColor; border-radius: 4px; }
- .planning-icon::after { inset: 8px 3px auto; height: 1.6px; background: currentColor; }
- .settings-icon::before { inset: 3px; border: 1.6px solid currentColor; border-radius: 4px; transform: rotate(45deg); }
- .settings-icon::after { inset: 8px; background: currentColor; border-radius: 50%; }
+
 
  #overview .intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 0; border: 0; }
  #overview .intro h1 {
@@ -169,7 +150,7 @@
  #overview .recent-row .recent-icon { display: grid; place-items: center; width: 33px; height: 33px;
   flex: 0 0 33px; border-radius: 11px; background: var(--mobile-soft); color: var(--mobile-ink);
   font-size: 1.2rem; font-style: normal; font-weight: 710; }
- #overview .recent-row.income .recent-icon { background: #ddf3a2; color: #274021; }
+
 
  #overview .grid { gap: 12px; }
  #overview article { padding: 16px; border-radius: 20px; background: var(--mobile-card); border-color: var(--mobile-line); box-shadow: var(--mobile-shadow); }

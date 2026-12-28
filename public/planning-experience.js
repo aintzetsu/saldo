@@ -84,11 +84,11 @@
   '<article id="planningPaydayCard">' + heading('Balance through payday',button('Set payday','payday')) +
    '<div id="planningForecast"></div><details id="planningForecastDetail" class="planning-subdetails" hidden>'+
    '<summary>Forecast breakdown</summary><div id="planningForecastRows"></div></details></article>' +
-  '<details class="workspace-fold"><summary>Monthly category budgets</summary><div class="workspace-fold-body">' +
+  '<details class="workspace-fold"><summary><svg class="ui-icon accounts" aria-hidden="true"><use href="#i-accounts"/></svg>Monthly category budgets</summary><div class="workspace-fold-body">' +
    '<div class="planning-card-actions">'+label('Budget month',input('planningBudgetMonth','type="month"')) +
    button('Add budget','add-budget')+'</div>'+
    '<p class="card-note" id="planningBudgetDays"></p><div id="planningBudgets"></div></div></details>' +
-  '<details class="workspace-fold"><summary>Savings goals</summary><div class="workspace-fold-body">' +
+  '<details class="workspace-fold"><summary><svg class="ui-icon goal" aria-hidden="true"><use href="#i-goal"/></svg>Savings goals</summary><div class="workspace-fold-body">' +
    '<div class="planning-card-actions">'+button('Add goal','add-goal')+'</div><div id="planningGoals"></div></div></details>';
  document.querySelector('#overview [data-view~="planning"]').before(host);
  $('planningBudgetMonth').value = todayMonth();

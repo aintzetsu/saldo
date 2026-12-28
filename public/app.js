@@ -100,7 +100,7 @@ function renderActivity(){
  let previousDate='';
  $('entries').innerHTML=visible.map(entry=>{
   const kind=transactionType(entry);
-  const detail=[accountNames.get(entry.account),entry.link?'Matched transfer':entry.to?'To '+(accountNames.get(entry.to)||'another account'):entry.refundOf?'Linked refund':entry.splits?.length?'Split · '+entry.splits.map(split=>split.category).join(', '):entry.category].filter(Boolean).join(' · ');
+  const detail=[accountNames.get(entry.account),entry.link?'Matched transfer':entry.to?'To '+(accountNames.get(entry.to)||'another account'):entry.refundOf?'Linked refund':entry.splits?.length?'Split · '+entry.splits.map(split=>split.category).join(', '):entry.category===entry.description?'':entry.category].filter(Boolean).join(' · ');
   const value=(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount);
   const date=entry.date;
   const newGroup=date!==previousDate;
@@ -202,7 +202,7 @@ function renderRecent(entries,accounts){
   const description=accountNames.get(entry.account)||'';
   const stamp=Date.parse(entry.date+'T00:00:00Z');
   const date=entry.date===cutoff||!Number.isFinite(stamp)?'':activityDate.format(stamp);
-  const detail=[date,description,kind==='transfer'?'Transfer':kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category].filter(Boolean).join(' · ');
+  const detail=[date,description,kind==='transfer'?'Transfer':kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category===entry.description?'':entry.category].filter(Boolean).join(' · ');
   const amount=(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount);
   const icon={expense:'↗',income:'↙',transfer:'↔',refund:'↶'}[kind];
   return '<div class="row recent-row '+kind+'"><i class="recent-icon" aria-hidden="true">'+icon+'</i>'+
@@ -264,6 +264,7 @@ function render(){
   if(balances.has(entry.to))balances.set(entry.to,balances.get(entry.to)-entry.amount);
  }
  $('total').textContent=money([...balances.values()].reduce((a,b)=>a+b,0));
+ $('total').style.setProperty('--digits',Math.max(10,$('total').textContent.length));
  $('count').textContent=db.accounts.length+' tracked account'+(db.accounts.length===1?'':'s');
  $('accountList').innerHTML=db.accounts.map(a=>row(a.name,a.type,money(balances.get(a.id)))).join('')||hint('Add a bank account, e-wallet, or cash wallet with its opening balance.');
  const month=$('month').value;
