@@ -103,7 +103,7 @@ button, .light { border-radius:12px; font-weight:720; }
 #gate .signin-showcase::before {
  inset:0; transform:none; mask-image:none;
  background:linear-gradient(180deg,#0b393f 0%,#104a50 23%,transparent 61%),
-  url("/coast.svg") 71% bottom / auto 71% no-repeat;
+  var(--landscape) 71% bottom / auto 71% no-repeat;
 }
 #gate .showcase-copy h2 { font-size:clamp(2.7rem,4.7vw,4.2rem); line-height:1.055; letter-spacing:-.064em; font-weight:760; }
 #gate .showcase-copy p { max-width:36ch; color:#e0f4f0; margin-top:20px; line-height:1.6; }
@@ -189,7 +189,7 @@ body:has(#overview:not([hidden])) #logout:hover { background:var(--field); color
 #overview .pattern {
  inset:0; transform:none; mask-image:none;
  background:linear-gradient(90deg,#0c3c42 0%,#0c3c42ef 27%,#0c3c4299 54%,transparent 75%),
-  url("/coast.svg") 76% center / cover no-repeat;
+  var(--landscape) 76% center / cover no-repeat;
 }
 #overview .balcontent { container-type:inline-size; min-width:0; width:100%; padding:clamp(24px,2.6vw,40px); }
 #overview .balcontent h2 { color:#e1f3f1; font-size:.91rem; font-weight:650; }
@@ -203,7 +203,7 @@ body:has(#overview:not([hidden])) #logout:hover { background:var(--field); color
 #overview[data-current-view="accounts"] .balance { margin-top:24px; min-height:180px; }
 #overview[data-current-view="accounts"] .pattern {
  background:linear-gradient(90deg,#0c3c42 0%,#0c3c4299 47%,transparent 74%) center / cover no-repeat,
-  url("/coast.svg") right center / auto 145% no-repeat;
+  var(--landscape) right center / auto 145% no-repeat;
  mask-image:linear-gradient(to left,black 0%,black min(35%,340px),transparent min(80%,558px));
 }
 #overview[data-current-view="accounts"] .balcontent { padding-inline:clamp(20px,2.6vw,40px); }
@@ -214,7 +214,7 @@ body:has(#overview:not([hidden])) #logout:hover { background:var(--field); color
 .pulse-board strong { font-size:clamp(1.15rem,1.94vw,1.85rem); line-height:1.25; }
 .pulse-board h2 { font-size:.84rem; }
 #phoneWeekBars { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); width:100%; max-width:none; height:auto; gap:10px; margin:0; }
-#phoneWeekBars span {
+#phoneWeekBars button {
  display:grid; grid-template-rows:52px auto; gap:5px; background:none; border-radius:0;
  color:var(--muted); font-size:.7rem; font-weight:600; text-align:center; height:auto;
 }
@@ -334,7 +334,7 @@ dialog :is(input:not([type="checkbox"],[type="radio"]),select) { min-height:45px
  body:has(#overview[hidden]) .site-header-inner { width:min(100% - 32px,480px); min-height:68px; }
  #gate .signin-showcase { padding:22px; min-height:clamp(148px,23svh,205px); justify-content:center; }
  #gate .signin-showcase::before {
-  background:linear-gradient(90deg,#0a3b42f5, #0a3b42a1 43%, transparent 75%),url("/coast.svg") 67% center / cover no-repeat;
+  background:linear-gradient(90deg,#0a3b42f5, #0a3b42a1 43%, transparent 75%),var(--landscape) 67% center / cover no-repeat;
  }
  #gate .showcase-copy h2 { font-size:clamp(1.86rem,7.9vw,2.6rem); }
  #gate .showcase-copy h2 br { display:block; }
@@ -363,7 +363,7 @@ dialog :is(input:not([type="checkbox"],[type="radio"]),select) { min-height:45px
  #overviewHighlights { padding:16px; gap:13px; }
  .pulse-board strong { font-size:clamp(1.15rem,5.15vw,1.55rem); }
  .pulse-board h2 { font-size:.77rem; }
- #phoneWeekBars span { grid-template-rows:30px auto; font-size:.66rem; gap:4px; }
+ #phoneWeekBars button { grid-template-rows:30px auto; font-size:.66rem; gap:4px; }
  #phoneWeekBars i { width:100%; border-radius:5px; }
  #overview article h2 { font-size:1.03rem; }
  #overview article .heading a { font-size:.78rem; }

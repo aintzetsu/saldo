@@ -8,7 +8,7 @@ function receiptFields(reference=''){
 $('entries').onclick=e=>{
  const id=e.target.closest('[data-edit]')?.dataset.edit;if(!id)return;
  const entry=db.entries.find(x=>x.id===id);openForm('entry');editId=id;
- $('title').textContent='Edit transaction';$('kind').value=entry.to?'Transfer':entry.amount>0?'Income':'Expense';$('kind').onchange();
+ $('title').textContent='Edit transaction';$('kind').value=entry.to?'Transfer':entry.amount>0?'Income':'Expense';$('kind').dispatchEvent(new Event('change'));
  $('acct').value=entry.account;if(entry.to)$('to').value=entry.to;$('date').value=entry.date;$('desc').value=entry.description;$('cat').value=entry.category;
  window.saldoTracking?.refreshCategory($('cat'));
  window.saldoTracking?.offerCategoryRule(entry);

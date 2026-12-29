@@ -21,11 +21,26 @@
  <link rel="stylesheet" href="/overview.css">
  <link rel="preload" href="/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
  <link rel="stylesheet" href="/design.css">
+ <link rel="stylesheet" href="/details.css">
  <script src="/assets/passkey.js" defer></script>
  <script src="session.js" defer></script>
 </head>
 <body>
  <svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-groceries" viewBox="0 0 24 24"><path d="M2 4h3l3 12h11l3-9H6m5 13a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm9 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></symbol>
+  <symbol id="i-food" viewBox="0 0 24 24"><path d="M4 3v6q3 4 6 0V3M7 3v18m12-18v18m0-18q-5 3-5 11h5"/></symbol>
+  <symbol id="i-transport" viewBox="0 0 24 24"><path d="M5 10l2-5h10l2 5M3 17v-5l2-2h14l2 2v5H3Zm3-3h2m8 0h2M5 17v3m14-3v3"/></symbol>
+  <symbol id="i-shopping" viewBox="0 0 24 24"><path d="M5 7h14l1 14H4ZM9 10V6a3 3 0 1 1 6 0v4"/></symbol>
+  <symbol id="i-health" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></symbol>
+  <symbol id="i-entertainment" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM10 8l6 4-6 4Z"/></symbol>
+  <symbol id="i-income" viewBox="0 0 24 24"><path d="M18 6 6 18M6 7v11h11"/></symbol>
+  <symbol id="i-expense" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="i-refund" viewBox="0 0 24 24"><path d="M10 4 4 10l6 6m-6-6h9a7 7 0 0 1 7 7v2"/></symbol>
+  <symbol id="i-cash" viewBox="0 0 24 24"><path d="M2 5h20v14H2ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM6 12h.1M18 12h.1"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24"><path d="M2 9l10-6 10 6H2Zm3 3v6m7-6v6m7-6v6M2 21h20"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H15v-7H9v7H3Z"/></symbol>
   <symbol id="i-accounts" viewBox="0 0 24 24"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h15v10H6a3 3 0 0 1-3-3V7m18 6h-5v4h5"/></symbol>
   <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4M4 17l4-4M20 7l-4 4"/></symbol>
@@ -129,10 +144,14 @@
 
   <section class="balance" aria-labelledby="balance-label" data-view="overview accounts">
    <div class="pattern" aria-hidden="true"></div>
-   <div class="balcontent">
+   <div class="balcontent" aria-live="polite" aria-atomic="true">
     <h2 id="balance-label">Combined balance</h2>
     <p id="total"></p>
     <p id="count"></p>
+   </div>
+   <div id="balanceControls" hidden>
+    <button type="button" id="previousBalance" aria-label="Previous balance"><svg class="ui-icon left" aria-hidden="true"><use href="#i-left"/></svg></button>
+    <button type="button" id="nextBalance" aria-label="Next balance"><svg class="ui-icon right" aria-hidden="true"><use href="#i-right"/></svg></button>
    </div>
   </section>
 
@@ -266,7 +285,7 @@
 
   <section class="tools settings-stack" data-view="settings" aria-label="Ledger settings">
    <article class="settings-appearance" aria-labelledby="appearanceTitle">
-    <div class="heading"><h2 id="appearanceTitle">Appearance</h2></div>
+    <div class="heading"><h2 id="appearanceTitle"><svg class="ui-icon sun" aria-hidden="true"><use href="#i-sun"/></svg>Appearance</h2></div>
     <label class="theme-setting">Theme<select id="themePreference"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
    </article>
    <details class="workspace-fold">

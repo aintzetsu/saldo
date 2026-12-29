@@ -58,6 +58,16 @@ function getActivityEntries(){
  },db.accounts);
 }
 
+const categoryIcons=new Map(Object.entries({
+ food:'food',groceries:'groceries',transport:'transport',shopping:'shopping',housing:'overview',
+ bills:'receipt',health:'health',entertainment:'entertainment'
+}));
+function transactionIcon(entry,kind,css){
+ const name=kind==='transfer'?'activity':kind==='expense'?
+  (entry.splits?.length?'receipt':categoryIcons.get(entry.category?.toLowerCase())||'expense'):kind;
+ return '<span class="'+css+'" data-icon="'+name+'" aria-hidden="true"><svg class="ui-icon"><use href="#i-'+name+'"/></svg></span>';
+}
+
 function renderActivity(){
  const {accounts}=db;
  const month=$('month').value;
@@ -91,7 +101,10 @@ function renderActivity(){
  const visible=matches.slice(offset,offset+transactionsPerPage);
  const accountNames=new Map(accounts.map(a=>[a.id,a.name]));
  const displayCount=matches.length===1?'1 transaction':matches.length+' transactions';
- $('activityCount').textContent=lastPage?(offset+1)+'–'+(offset+visible.length)+' of '+displayCount:displayCount;
+ const selectedDate=range==='custom'&&$('activityFrom').value&&$('activityFrom').value===$('activityTo').value
+  ?activityDate.format(new Date($('activityFrom').value+'T00:00:00Z')):'';
+ $('activityCount').textContent=(lastPage?(offset+1)+'–'+(offset+visible.length)+' of ': '')+displayCount+
+  (selectedDate?' · '+selectedDate:'');
  $('clearActivity').hidden=!filtersApplied&&!allDates;
  $('activityPages').hidden=!lastPage;
  $('previousActivity').disabled=activity.page===0;
@@ -110,7 +123,7 @@ function renderActivity(){
   const dayHeading=newGroup?'<h3 class="transaction-date"><time datetime="'+escapeText(date)+'">'+escapeText(dateLabel)+'</time></h3>':'';
   const tags=(entry.tags||[]).join(' · ');
   const title=window.saldoEnhancements?.merchant(entry.description)||entry.description;
-  return dayHeading+'<div class="row transaction" data-kind="'+kind+'"><span class="activity-row-icon" aria-hidden="true"></span><span>'+escapeText(title)+'<em>'+escapeText([detail,tags].filter(Boolean).join(' · '))+'</em></span><b class="transaction-value '+kind+'">'+escapeText(value)+'</b><button type="button" class="light" data-edit="'+escapeText(entry.id)+'" aria-label="'+escapeText('Edit '+title)+'">Edit</button></div>';
+  return dayHeading+'<div class="row transaction" data-kind="'+kind+'">'+transactionIcon(entry,kind,'activity-row-icon')+'<span>'+escapeText(title)+'<em>'+escapeText([detail,tags].filter(Boolean).join(' · '))+'</em></span><b class="transaction-value '+kind+'">'+escapeText(value)+'</b><button type="button" class="light" data-edit="'+escapeText(entry.id)+'" aria-label="'+escapeText('Edit '+title)+'">Edit</button></div>';
  }).join('')||hint(filtersApplied?'No transactions match these filters.':allDates?'Add a transaction to start your history.':'No transactions for the reporting month.');
  $('undoEdit').hidden=!undo||undo.version!==window.saldoAccount.version;
 }
@@ -202,10 +215,10 @@ function renderRecent(entries,accounts){
   const description=accountNames.get(entry.account)||'';
   const stamp=Date.parse(entry.date+'T00:00:00Z');
   const date=entry.date===cutoff||!Number.isFinite(stamp)?'':activityDate.format(stamp);
-  const detail=[date,description,kind==='transfer'?'Transfer':kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category===entry.description?'':entry.category].filter(Boolean).join(' · ');
+  const transferDetail=entry.to?'To '+(accountNames.get(entry.to)||'another account'):'Matched transfer';
+  const detail=[date,description,kind==='transfer'?transferDetail:kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category===entry.description?'':entry.category].filter(Boolean).join(' · ');
   const amount=(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount);
-  const icon={expense:'↗',income:'↙',transfer:'↔',refund:'↶'}[kind];
-  return '<div class="row recent-row '+kind+'"><i class="recent-icon" aria-hidden="true">'+icon+'</i>'+
+  return '<div class="row recent-row '+kind+'">'+transactionIcon(entry,kind,'recent-icon')+
    '<span>'+escapeText(entry.description)+'<em>'+escapeText(detail)+'</em></span>'+
    '<b>'+escapeText(amount)+'</b></div>';
  }).join('')||hint('Your latest transactions will appear here.');
@@ -253,19 +266,62 @@ function renderMonthComparison(current,month){
  out.textContent=overview+(largest?' Biggest change: '+largest.name+' '+(largest.change>0?'up ':'down ')+money(Math.abs(largest.change))+'.':'');
 }
 
-function render(){
- const hasAccounts=db.accounts.length>0;
- $('startLedger').hidden=hasAccounts;
- $('newEntry').hidden=$('quick').hidden=!hasAccounts;
- $('newAccount').hidden=!hasAccounts;
+// Browsing balance cards is independent of transaction and report filters.
+let balanceAccount=null;
+function displayBalance(balances){
+ const onHome=$('overview').dataset.currentView==='overview';
+ const account=onHome&&db.accounts.find(a=>a.id===balanceAccount&&!a.archived);
+ if(!account)balanceAccount=null;
+ const total=account?balances.get(account.id):[...balances.values()].reduce((sum,value)=>sum+value,0);
+ $('balance-label').textContent=account?account.name:'Combined balance';
+ $('total').textContent=money(total);
+ $('total').style.setProperty('--digits',Math.max(10,$('total').textContent.length));
+ $('count').textContent=account?account.type:db.accounts.length+' tracked account'+(db.accounts.length===1?'':'s');
+ $('balanceControls').hidden=!onHome||!db.accounts.some(a=>!a.archived);
+ $('balance-label').closest('.balance').dataset.card=account?account.type:'all';
+}
+function changeBalance(step){
+ const cards=[null,...db.accounts.filter(a=>!a.archived).map(a=>a.id)];
+ if(cards.length===1||$('balanceControls').hidden)return;
+ balanceAccount=cards[(cards.indexOf(balanceAccount)+step+cards.length)%cards.length];
+ renderBalances();
+ const content=$('total').parentElement;
+ if(content.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  content.animate([{opacity:.45,transform:'translateX('+(step*14)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:210,easing:'ease-out'});
+ }
+}
+$('previousBalance').onclick=()=>changeBalance(-1);
+$('nextBalance').onclick=()=>changeBalance(1);
+const balancePanel=$('balance-label').closest('section');
+let touchStart;
+balancePanel.addEventListener('touchstart',event=>{
+ touchStart=event.touches.length===1&&!event.target.closest('button')?event.touches[0]:null;
+},{passive:true});
+balancePanel.addEventListener('touchcancel',()=>{touchStart=null});
+balancePanel.addEventListener('touchend',event=>{
+ const origin=touchStart;
+ touchStart=null;
+ if(!origin||!event.changedTouches.length)return;
+ const dx=event.changedTouches[0].clientX-origin.clientX,dy=event.changedTouches[0].clientY-origin.clientY;
+ if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.7)changeBalance(dx<0?1:-1);
+},{passive:true});
+window.addEventListener('hashchange',renderBalances);
+function renderBalances(){
  const balances=new Map(db.accounts.map(a=>[a.id,a.opening]));
  for(const entry of db.entries){
   if(balances.has(entry.account))balances.set(entry.account,balances.get(entry.account)+entry.amount);
   if(balances.has(entry.to))balances.set(entry.to,balances.get(entry.to)-entry.amount);
  }
- $('total').textContent=money([...balances.values()].reduce((a,b)=>a+b,0));
- $('total').style.setProperty('--digits',Math.max(10,$('total').textContent.length));
- $('count').textContent=db.accounts.length+' tracked account'+(db.accounts.length===1?'':'s');
+ displayBalance(balances);
+ return balances;
+}
+
+function render(){
+ const hasAccounts=db.accounts.length>0;
+ $('startLedger').hidden=hasAccounts;
+ $('newEntry').hidden=$('quick').hidden=!hasAccounts;
+ $('newAccount').hidden=!hasAccounts;
+ const balances=renderBalances();
  $('accountList').innerHTML=db.accounts.map(a=>row(a.name,a.type,money(balances.get(a.id)))).join('')||hint('Add a bank account, e-wallet, or cash wallet with its opening balance.');
  const month=$('month').value;
  const summary=summarizeMonth(db.entries,month);
@@ -331,16 +387,62 @@ const label=(name,field)=>'<label>'+name+field+'</label>';
 const input=(id,attrs='')=>'<input required id="'+id+'" '+attrs+'>';
 const options=items=>items.map(([value,title])=>'<option value="'+escapeText(value)+'">'+escapeText(title)+'</option>').join('');
 function select(id,items){return '<select id="'+id+'">'+options(items)+'</select>'}
+function amountPresets(field){
+ const choices=document.createElement('div');
+ choices.className='amount-presets';
+ choices.setAttribute('role','group');
+ choices.setAttribute('aria-label','Set amount in pesos');
+ for(const amount of [50,100,200,500]){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent='₱'+amount;
+  button.onclick=()=>{
+   field.value=String(amount);
+   field.dispatchEvent(new Event('input',{bubbles:true}));
+   field.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  choices.append(button);
+ }
+ field.closest('label').after(choices);
+}
+function setupEntryType(){
+ const type=$('kind'), group=$('entryTypes');
+ function syncType(){
+  const transfer=type.value==='Transfer';
+  $('dest').hidden=!transfer;
+  $('catField').hidden=transfer;
+  for(const button of group.children)button.setAttribute('aria-pressed',String(button.dataset.kind===type.value));
+  window.saldoTracking?.updateCategoryVisibility($('cat'));
+ }
+ type.onchange=syncType;
+ group.onclick=event=>{
+  const button=event.target.closest('button[data-kind]');
+  if(!button||type.value===button.dataset.kind)return;
+  type.value=button.dataset.kind;
+  type.dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ syncType();
+}
 function openForm(kind){
  editId=null;mode=kind;$('error').textContent='';const accounts=db.accounts.map(a=>[a.id,a.name]);
  if(kind!=='account'&&!accounts.length){openForm('account');$('error').textContent='Add your first account to continue.';return}
  $('title').textContent={account:'Add account',entry:'Add transaction',csv:'Import transactions'}[kind];
  let fields=label('Account',select('acct',accounts));
  if(kind==='account')fields=label('Account name',input('name','maxlength="70" placeholder="e.g. GCash or BPI savings"'))+label('Account type',select('type',[['Bank','Bank'],['E-wallet','E-wallet'],['Cash','Cash wallet']]))+label('Opening balance (PHP)',input('opening','type="number" step=".01" value="0"'))+hint('Use the balance immediately before your first recorded transaction.');
- if(kind==='entry')fields+=label('Type',select('kind',['Expense','Income','Transfer'].map(k=>[k,k])))+'<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+label('Date',input('date','type="date" value="'+today()+'"'))+label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01"'))+label('Description (optional)','<input id="desc" maxlength="140">')+'<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
+ if(kind==='entry'){
+  const types=['Expense','Income','Transfer'];
+  fields='<div id="entryTypes" role="group" aria-label="Transaction type">'+
+   types.map(type=>'<button type="button" data-kind="'+type+'">'+type+'</button>').join('')+'</div>'+
+   '<div hidden>'+select('kind',types.map(k=>[k,k]))+'</div>'+
+   label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01" placeholder="0.00"'))+
+   fields+label('Date',input('date','type="date" value="'+today()+'"'))+
+   '<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+
+   label('Description (optional)','<input id="desc" maxlength="140" placeholder="e.g. Lunch at work">')+
+   '<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
+ }
  if(kind==='csv')fields+=hint('Choose a UTF-8 CSV with columns date,description,amount,category. Use YYYY-MM-DD dates and negative amounts for expenses. Review possible transfers and duplicates after import. Matching imported rows are skipped.')+label('CSV file',input('file','type="file" accept=".csv,text/csv"'));
  $('fields').innerHTML=fields;$('save').textContent=kind==='csv'?'Import transactions':'Save';
- if(kind==='entry')$('kind').onchange=()=>{const transfer=$('kind').value==='Transfer';$('dest').hidden=!transfer;$('catField').hidden=transfer;window.saldoTracking?.updateCategoryVisibility($('cat'))};
+ if(kind==='entry')setupEntryType();
  window.saldoEnhancements?.showEditor(kind,dialog)??dialog.showModal();
  if(kind==='entry'){
   window.saldoTracking?.categoryDropdown($('cat'),{eligible:()=>$('kind').value!=='Transfer'});

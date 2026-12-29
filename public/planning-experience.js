@@ -76,12 +76,12 @@
  host.dataset.view = 'planning';
  host.setAttribute('aria-label','Bills, payday, budgets, and goals');
  host.innerHTML =
-  '<article id="planningBillsCard">' + heading('Upcoming bills',button('Add bill','add-bill')) +
+  '<article id="planningBillsCard">' + heading('<svg class="ui-icon receipt" aria-hidden="true"><use href="#i-receipt"/></svg>Upcoming bills',button('Add bill','add-bill')) +
    '<div id="planningDue"></div><details id="planningMoreDue" class="planning-subdetails" hidden>'+
    '<summary id="planningMoreDueLabel"></summary><div id="planningDueRest"></div></details>'+
    '<details id="planningManageBills" class="planning-subdetails"><summary>Manage one-time bills</summary><div id="planningBills"></div></details>' +
    '<p id="planningNotice" role="status"></p></article>' +
-  '<article id="planningPaydayCard">' + heading('Balance through payday',button('Set payday','payday')) +
+  '<article id="planningPaydayCard">' + heading('<svg class="ui-icon planning" aria-hidden="true"><use href="#i-planning"/></svg>Balance through payday',button('Set payday','payday')) +
    '<div id="planningForecast"></div><details id="planningForecastDetail" class="planning-subdetails" hidden>'+
    '<summary>Forecast breakdown</summary><div id="planningForecastRows"></div></details></article>' +
   '<details class="workspace-fold"><summary><svg class="ui-icon accounts" aria-hidden="true"><use href="#i-accounts"/></svg>Monthly category budgets</summary><div class="workspace-fold-body">' +

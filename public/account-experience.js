@@ -35,6 +35,7 @@
   const archived=account.archived===true;
   const type=escapeText(account.type)+(archived?' · Archived':'');
   const accountType=account.type==='Bank'?'bank':account.type==='E-wallet'?'wallet':account.type==='Cash'?'cash':'other';
+  const icon=accountType==='bank'?'bank':accountType==='cash'?'cash':'accounts';
   const controls=condensed?'':'<details class="account-controls" name="account-actions" data-account-controls="'+id+'"'+
    (openAccount===account.id?' open':'')+'><summary aria-label="'+escapeText('Manage '+account.name)+'">Manage</summary>'+
    '<div class="actions account-record-actions"><button type="button" class="light" data-account-edit="'+id+'" aria-label="'+escapeText('Edit '+account.name)+'">Edit account</button>'+
@@ -43,7 +44,7 @@
     :'<button type="button" class="light" data-account-reconcile="'+id+'" aria-label="'+escapeText('Reconcile '+account.name)+'">Reconcile statement</button>')+
    '</div></details>';
   return '<div class="account-record row" data-account-type="'+accountType+'">'+
-   '<a class="account-record-main" href="#activity" data-account-activity="'+id+'"><span>'+name+'<em>'+type+'</em></span>'+
+   '<a class="account-record-main" href="#activity" data-account-activity="'+id+'"><svg class="ui-icon account-glyph" aria-hidden="true"><use href="#i-'+icon+'"/></svg><span>'+name+'<em>'+type+'</em></span>'+
    '<b class="account-record-amount">'+amount+'</b></a>'+controls+'</div>';
  }
 
@@ -316,6 +317,8 @@
     state.entries.unshift({id:crypto.randomUUID(),description:$('qNote').value.trim()||category,account,category,date:today(),amount:-cents($('qAmount').value)});
     $('month').value=today().slice(0,7);
    });
+  $('qAmount').placeholder='0.00';
+  amountPresets($('qAmount'));
   $('qAccount').value=lastAccount.id;
   $('qCat').value=recentCategories[0]||'Food';
   window.saldoTracking?.categoryDropdown($('qCat'));

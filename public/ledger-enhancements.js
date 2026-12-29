@@ -35,7 +35,10 @@
  const monthToolbar=workspace.querySelector('.report-toolbar');
  const highlights=panels('overviewHighlights','overview',
   '<div class="pulse-board"><div><h2>Spent today</h2><strong id="phoneDailySpend"></strong></div>'+
-  '<div><h2>Spent this week</h2><strong id="phoneWeeklySpend"></strong></div></div><div id="phoneWeekBars" role="img" hidden></div>'+
+  '<div><h2><button type="button" id="spendPeriod" aria-label="Switch spending period" aria-pressed="false">Spent this week</button></h2>'+
+  '<strong id="phoneWeeklySpend"></strong></div></div>'+
+  '<div id="phoneWeekBars" role="group" aria-label="Explore daily net spending" hidden></div>'+
+  '<div id="dayDetail" hidden><span role="status"></span><button type="button" class="light">View activity</button></div>'+
   '<a id="phoneInboxLink" href="#activity" hidden></a>');
  snapshot.append(highlights);
  get('phoneInboxLink').onclick=()=>{const inbox=get('inboxPanel');if(inbox)inbox.open=true};
@@ -71,7 +74,7 @@
  get('activityWorkspace').closest('article').after(reports);
  const planningFold=(title,body)=>'<details class="workspace-fold"><summary>'+(title==='Month-end close'?'<svg class="ui-icon check" aria-hidden="true"><use href="#i-check"/></svg>':'<svg class="ui-icon activity" aria-hidden="true"><use href="#i-activity"/></svg>')+title+'</summary>'+body+'</details>';
  panels('ledgerPlanningMore','planning',
-  article('safeSpend','Safe to spend')+'<div id="safeSpendRows"></div>'+action('editSafeSpend','Choose accounts and buffer')+'</article>'+
+  article('safeSpend','<svg class="ui-icon shield" aria-hidden="true"><use href="#i-shield"/></svg>Safe to spend')+'<div id="safeSpendRows"></div>'+action('editSafeSpend','Choose accounts and buffer')+'</article>'+
   planningFold('Subscription price changes','<div id="renewalChangesRows"></div>')+
   planningFold('Month-end close',label('Month',input('closeMonth','type="month"'))+
    '<div id="monthCloseRows"></div>'+action('editMonthClose','Review month-end checklist')));
@@ -174,6 +177,64 @@
   renderCheckup();
  }
  get('checkBtn').onclick=get('overviewCheckup').onclick=openBalanceCheckup;
+ let rollingWeek=false,selectedDay=null;
+ const dayDetail=get('dayDetail');
+ const weekday=new Intl.DateTimeFormat('en-PH',{weekday:'short',timeZone:'UTC'});
+ function showSpendingChart(now,start,thisWeek){
+  const first=rollingWeek?dateShift(now,-6):start;
+  const period=rollingWeek?spendingFor(first,now):thisWeek;
+  const selector=get('spendPeriod');
+  selector.textContent=rollingWeek?'Last 7 days':'Spent this week';
+  selector.setAttribute('aria-label',selector.textContent+'. Switch to '+(rollingWeek?'this week':'the last 7 days'));
+  selector.setAttribute('aria-pressed',String(rollingWeek));
+  get('phoneWeeklySpend').textContent=money(period.amount);
+  const bars=get('phoneWeekBars');
+  const days=Array.from({length:7},(_,i)=>dateShift(first,i));
+  const peak=Math.max(...days.map(date=>Math.abs(period.days.get(date)||0)));
+  bars.hidden=amountsHidden()||!db.accounts.length;
+  selectedDay=null;
+  dayDetail.hidden=true;
+  dayDetail.firstElementChild.textContent='';
+  bars.replaceChildren();
+  if(bars.hidden)return;
+  for(const date of days){
+   const amount=period.days.get(date)||0;
+   const stamp=new Date(date+'T00:00:00Z');
+   const description=shortDate.format(stamp)+(date>now?' · Upcoming':' · '+money(amount));
+   const button=document.createElement('button');
+   button.type='button';
+   button.disabled=date>now;
+   button.title=description;
+   button.setAttribute('aria-label',description);
+   button.setAttribute('aria-pressed','false');
+   button.classList.toggle('refund-bar',amount<0);
+   button.classList.toggle('today',date===now);
+   button.style.setProperty('--bar-size',(amount?Math.max(5,Math.round(100*Math.abs(amount)/peak)):0)+'%');
+   button.append(document.createElement('i'),weekday.format(stamp));
+   button.onclick=()=>{
+    selectedDay=selectedDay===date?null:date;
+    for(const bar of bars.children)bar.setAttribute('aria-pressed',String(bar===button&&selectedDay===date));
+    dayDetail.hidden=!selectedDay;
+    dayDetail.firstElementChild.textContent=selectedDay?description:'';
+   };
+   bars.append(button);
+  }
+ }
+ get('spendPeriod').onclick=()=>{
+  rollingWeek=!rollingWeek;
+  renderOverviewTools();
+ };
+ dayDetail.querySelector('button').onclick=()=>{
+  if(!selectedDay)return;
+  get('activityRange').value='custom';
+  get('activityFrom').value=get('activityTo').value=selectedDay;
+  get('activitySearch').value=get('activityAccount').value=get('activityType').value='';
+  activity.category='';
+  activity.page=0;
+  get('activityRange').dispatchEvent(new Event('change'));
+  keepFilters();
+  location.hash='activity';
+ };
  function renderOverviewTools(){
   const now=today(), daily=spendingFor(now,now);
   const pending=(db.trackingInbox?.items||[]).filter(item=>item.status==='pending');
@@ -183,19 +244,7 @@
   const [start]=week(now),lastStart=dateShift(start,-7),lastEnd=dateShift(now,-7);
   const thisWeek=spendingFor(start,now),lastWeek=spendingFor(lastStart,lastEnd);
   get('phoneDailySpend').textContent=money(daily.amount);
-  get('phoneWeeklySpend').textContent=money(thisWeek.amount);
-  const bars=get('phoneWeekBars');
-  const dayTotals=Array.from({length:7},(_,index)=>thisWeek.days.get(dateShift(start,index))||0);
-  const peak=Math.max(...dayTotals.map(Math.abs));
-  bars.hidden=amountsHidden()||!peak;
-  if(bars.hidden)bars.removeAttribute('aria-label');
-  else bars.setAttribute('aria-label','Daily net spending. '+dayTotals.map((amount,index)=>
-   shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z'))+' '+money(amount)).join(', '));
-  bars.innerHTML=bars.hidden?'':dayTotals.map((amount,index)=>
-   '<span title="'+escapeText(shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z'))+' · '+money(amount))+
-   '" class="'+(amount<0?'refund-bar ':'')+(dateShift(start,index)===now?'today':'')+
-   '" style="--bar-size:'+(amount?Math.max(5,Math.round(100*Math.abs(amount)/peak)):0)+'%"><i></i>'+
-   shortDate.format(new Date(dateShift(start,index)+'T00:00:00Z')).slice(0,3)+'</span>').join('');
+  showSpendingChart(now,start,thisWeek);
   const inboxLink=get('phoneInboxLink');
   inboxLink.hidden=!pending.length;
   inboxLink.textContent=pending.length===1?'1 alert to review':pending.length+' alerts to review';
@@ -475,6 +524,11 @@
   resumeDraft.hidden=!draftAvailable();
   get('mobileQuickExpense').hidden=get('quick').hidden;
   if(view==='overview')renderOverviewTools();
+  else if(amountsHidden()){
+   get('phoneWeekBars').replaceChildren();
+   dayDetail.firstElementChild.textContent='';
+   dayDetail.hidden=true;
+  }
   if(view==='planning'){
    renderSafeSpend();
    renderRenewalChanges();

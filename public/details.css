@@ -1,0 +1,165 @@
+/* The landscape responds to the selected Saldo theme. */
+:root { --landscape:url("/coast.svg"); --mist:#e7f4f2; }
+:root[data-theme="dark"] { --landscape:url("/coast.svg#night"); --mist:#1d3940; }
+:root[data-theme="dark"] #gate .signin-showcase { background:#091535; }
+:root[data-theme="dark"] #gate .signin-showcase::before {
+ background-image:linear-gradient(180deg,#101d39 0%,#101d39 22%,transparent 56%),var(--landscape);
+}
+:root[data-theme="dark"] #gate .showcase-copy p { color:#d5e2f6; }
+:root[data-theme="dark"] #overview .balance { background:#0b2140; }
+:root[data-theme="dark"] #overview .pattern {
+ background-image:linear-gradient(90deg,#0b2140 0%,#0b2140e8 25%,#0b214076 52%,transparent 75%),var(--landscape);
+}
+#overview .balance[data-card="Bank"] .pattern { filter:hue-rotate(26deg); }
+#overview .balance[data-card="E-wallet"] .pattern { filter:hue-rotate(-25deg); }
+#overview .balance[data-card="Cash"] .pattern { filter:sepia(.36) saturate(1.3); }
+#overview .balance { touch-action:pan-y pinch-zoom; }
+#overview .balcontent h2 { overflow-wrap:anywhere; max-width:86%; text-shadow:0 1px 4px #05222c88; }
+#overview .balcontent #count { max-width:calc(100% - 96px); overflow-wrap:anywhere; }
+#balanceControls {
+ display:flex; align-items:center; position:absolute; right:18px; bottom:16px;
+ background:#0a233b80; border:1px solid #ffffff52; border-radius:24px; backdrop-filter:blur(12px);
+}
+#overview #balanceControls button {
+ display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:0; color:white;
+ border:0; border-radius:50%; background:transparent;
+}
+#balanceControls::before { content:""; position:absolute; height:16px; width:1px; left:50%; background:#ffffff52; }
+#overview #balanceControls button:hover { background:#ffffff20; }
+#overview #balanceControls button:focus-visible { outline-color:white; }
+#balanceControls svg { width:18px; height:18px; stroke-width:2.25; }
+#overview .balance[data-card]:not([data-card="all"]) #balance-label { color:white; font-weight:750; }
+#overview #phoneWeekBars { gap:3px; }
+#overview #phoneWeekBars button {
+ padding:0; border:0; min-width:0; min-height:44px; background:none; border-radius:7px;
+}
+#overview #phoneWeekBars button[aria-pressed="true"], #overview #phoneWeekBars button:hover:not(:disabled) {
+ background:var(--green-light); color:var(--accent);
+}
+#overview #phoneWeekBars button:disabled { opacity:.6; }
+#overview #phoneWeekBars button i { background:color-mix(in srgb,var(--line) 55%,var(--surface)); }
+#overview #phoneWeekBars button i::after { background:linear-gradient(to top,#16827d,#58c3a7); }
+#overview #phoneWeekBars .today i::after { background:var(--accent); }
+#overview #phoneWeekBars .refund-bar i::after { background:#d38b52; }
+#overview #phoneWeekBars .today { position:relative; color:var(--accent); font-weight:800; }
+#overview #spendPeriod {
+ color:var(--muted); font:inherit; line-height:1.4; min-height:36px; margin:-9px -5px;
+ padding:4px 5px; background:none; border:0; border-radius:8px; text-align:left;
+}
+#spendPeriod::after {
+ content:""; display:inline-block; width:6px; height:6px; border:solid currentColor;
+ border-width:0 1.6px 1.6px 0; transform:rotate(45deg); vertical-align:3px; margin-left:8px;
+}
+#overview #spendPeriod:hover { color:var(--accent); background:var(--green-light); }
+#dayDetail { display:flex; gap:8px; align-items:center; justify-content:space-between; padding-top:10px; border-top:1px solid var(--line); }
+#dayDetail span { font-size:.82rem; font-weight:700; overflow-wrap:anywhere; }
+#overview #dayDetail button { flex:none; min-height:40px; font-size:.78rem; padding:7px 10px; }
+#dayDetail button::after { content:" →"; }
+#overview .recent-row > span.recent-icon { flex:0 0 39px; }
+#overview .recent-icon svg, #overview .activity-row-icon svg { width:19px; height:19px; }
+#overview[data-current-view="activity"] #entries .transaction [data-icon]::before { content:none; }
+#overview :is(.recent-row,.transaction) [data-icon="groceries"] { --chip-ink:#78531c; --chip-bg:#fff1cb; }
+#overview :is(.recent-row,.transaction) [data-icon="transport"] { --chip-ink:#2d61a1; --chip-bg:#e4efff; }
+#overview :is(.recent-row,.transaction) [data-icon="shopping"] { --chip-ink:#86528f; --chip-bg:#f6e5fa; }
+#overview :is(.recent-row,.transaction) [data-icon="health"] { --chip-ink:#b33459; --chip-bg:#ffe3eb; }
+#overview :is(.recent-row,.transaction) [data-icon="receipt"] { --chip-ink:#6553ab; --chip-bg:#eeeaff; }
+#overview :is(.recent-row,.transaction) [data-icon="entertainment"] { --chip-ink:#336887; --chip-bg:#d6f4fc; }
+:root[data-theme="dark"] #overview :is(.recent-row,.transaction) [data-icon] {
+ background:color-mix(in srgb,var(--chip-ink) 34%,var(--surface)); color:color-mix(in srgb,var(--chip-bg) 75%,var(--chip-ink));
+}
+#overview[data-current-view="accounts"] #accountList .account-record-main::before { content:none; }
+#overview[data-current-view="accounts"] #accountList .account-record-main { grid-template-columns:44px minmax(0,1fr) minmax(0,auto); gap:14px; }
+#overview #accountList .account-record { padding:13px 14px; background:var(--surface); }
+#overview #accountList .account-glyph {
+ width:44px; height:44px; padding:11px; border-radius:15px; color:#205a99; background:#e5efff;
+}
+#overview #accountList [data-account-type="wallet"] .account-glyph { color:#594997; background:#ece7ff; }
+#overview #accountList [data-account-type="cash"] .account-glyph { color:#0a7258; background:#d7f7eb; }
+#overview #accountList .account-controls > summary { top:14px; right:12px; }
+#overview #accountList .account-record-amount { font-weight:780; font-size:1.08rem; letter-spacing:-.025em; }
+#overview #accountList .account-record-actions { padding-top:12px; }
+#overview #accountList .account-record-main em { margin-top:5px; }
+#overview #accountList .account-record-main:hover > span { text-decoration:none; color:var(--accent); }
+#overview #accountList .account-record:hover { border-color:color-mix(in srgb,var(--line),var(--accent) 38%); }
+#overview #planningTools article > .heading h2, #overview .settings-appearance .heading h2 { display:flex; gap:10px; align-items:center; }
+#overview #planningTools article > .heading .ui-icon, #overview .settings-appearance .ui-icon { color:var(--accent); }
+#overview .settings-stack { gap:10px; }
+#overview .settings-stack .workspace-fold[open] { border-color:color-mix(in srgb,var(--accent) 40%,var(--line)); }
+#overview .settings-stack .workspace-fold[open] > summary { color:var(--accent); }
+#overview #safeSpend { border-color:color-mix(in srgb,var(--accent) 14%,var(--line)); }
+#overview #activityInbox .inbox-summary .ui-icon { flex-shrink:0; }
+#overview #ledgerActions #newEntry { box-shadow:0 5px 14px color-mix(in srgb,var(--accent) 16%,transparent); }
+
+/* Keep transaction type and amount first, with separate account and date controls. */
+#entryTypes, .amount-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+#entryTypes { background:var(--field); border:1px solid var(--line); border-radius:15px; padding:4px; }
+#entryEditor #entryTypes button, dialog .amount-presets button {
+ min-height:42px; padding:6px 2px; font-size:.86rem; color:var(--muted); background:none; border:none; border-radius:11px;
+}
+#entryEditor #entryTypes button[aria-pressed="true"] {
+ background:var(--surface); color:var(--accent); box-shadow:0 1px 5px #0b30331f,0 0 0 1px var(--line);
+}
+#entryEditor #entryTypes button:hover:not([aria-pressed="true"]) { color:var(--text); }
+#entryEditor #fields:has(#amount) > label:has(:is(#acct,#date)) { grid-column:auto; }
+#entryEditor #fields:has(#amount) > label:has(#amount) { display:grid; gap:0; padding:10px 16px 5px; background:var(--mist); border-radius:15px; color:var(--accent); }
+#entryEditor #fields:has(#amount) > label:has(#amount:focus-visible) { outline:2px solid var(--accent); }
+#entryEditor #fields #amount {
+ background:transparent; border:none; font-size:clamp(1.7rem,7.6vw,2.2rem); font-weight:800;
+ padding:3px 0; color:var(--text); font-variant-numeric:tabular-nums; appearance:textfield; outline:none;
+}
+#entryEditor #amount::-webkit-inner-spin-button, #entryEditor #amount::-webkit-outer-spin-button { appearance:none; }
+#entryEditor #amount::placeholder { color:var(--muted); opacity:.83; }
+#entryEditor #fields :is(input,select):not([type="checkbox"],[type="radio"]) { max-width:100%; width:100%; min-width:0; }
+#entryEditor #fields label { min-width:0; }
+#entryEditor #fields #date { appearance:none; padding-inline:8px; }
+#entryEditor #date::-webkit-date-and-time-value { text-align:left; }
+#entryEditor #fields > div:has(#entryGoalField:not([hidden])) { display:grid; gap:12px; }
+#entryEditor .split-part { margin-block:12px; }
+#entryEditor #splitExpense .check-label { min-height:32px; }
+#entryEditor #splitToggle { width:17px; height:17px; margin:0 3px 0 0; }
+#entryEditor #discardEntryDraft { min-height:36px; border:none; color:var(--muted); background:transparent; font-size:.8rem; }
+dialog .amount-presets { grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin-bottom:10px; }
+dialog .amount-presets button { border:1px solid var(--line); color:var(--accent); background:var(--surface); }
+dialog .amount-presets button:hover { background:var(--green-light); }
+@media (min-width:731px) {
+ dialog:has(#qAmount) form > section { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+ dialog:has(#qAmount) form > section > :not(label:has(:is(#qAccount,#qCatChoice))) { grid-column:1/-1; }
+ dialog:has(#qAmount) label { min-width:0; margin:0; }
+ dialog:has(#qAmount) #qAmount { min-height:64px; font-size:1.8rem; font-weight:780; background:var(--mist); }
+ dialog:has(#qAmount) form > button { width:100%; min-height:48px; }
+ dialog#entryEditor:not(.inline-editor) { width:min(480px,94vw); }
+}
+@media (max-width:730px) {
+ :root[data-theme="dark"] #gate .signin-showcase::before {
+  background-image:linear-gradient(90deg,#0b2140ed,#0b214080 42%,transparent 76%),var(--landscape);
+ }
+ #overview #balanceControls { right:12px; bottom:12px; }
+ #overview .recent-row > span.recent-icon { flex-basis:34px; }
+ #overview[data-current-view="accounts"] #accountList .account-record-main {
+  grid-template-columns:44px minmax(0,1fr); grid-template-rows:auto auto; gap:4px 12px;
+ }
+ #overview #accountList .account-glyph { grid-row:1 / 3; }
+ #overview #accountList .account-record-main em { font-size:.72rem; margin-top:2px; }
+ #overview #accountList .account-controls > summary { top:18px; }
+ #overview #phoneWeekBars { margin-block:1px 0; }
+ #overview #phoneWeekBars i { width:80%; }
+ #overview #spendPeriod { font-size:clamp(.7rem,3.05vw,.8rem); }
+ #overview #spendPeriod::after { margin-left:6px; width:5px; height:5px; }
+ body:has(#overview:not([hidden])) .ledger-nav a[aria-current="page"] { background:var(--accent); color:var(--contrast); }
+ #overview #planningTools article > .heading h2 { font-size:.98rem; }
+ #entryEditor #fields:has(#amount) { column-gap:9px; }
+ #entryEditor #fields:has(#amount) > label:has(#amount) { gap:0; }
+ #entryEditor #entryTypes button { font-size:.8rem; }
+}
+@media (max-width:365px) {
+ #entryEditor #fields:has(#amount) > label:has(:is(#acct,#date)) { grid-column:1/-1; }
+ #overview #spendPeriod { font-size:.67rem; }
+ #overview #spendPeriod::after { margin-left:4px; }
+ #overview #dayDetail button { font-size:.72rem; padding:5px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+ #phoneWeekBars button i::after { animation:grow .35s ease-out; transform-origin:bottom; }
+ @keyframes grow { from {transform:scaleY(0)} }
+ #dayDetail { animation:appear .16s ease-out; }
+ #overview .balance .pattern { transition:filter .38s; }
+}
