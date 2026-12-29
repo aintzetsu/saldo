@@ -1,0 +1,111 @@
+/* The overview keeps the balance, entry controls and weekly totals together. */
+#overview .home-hidden {display:none}
+#overview #pulse {margin-top:16px;padding:19px 21px}
+#pulse h2 {display:flex;gap:9px;align-items:center}
+#pulse h2 svg {color:var(--accent);width:21px;height:21px}
+#pulse .heading {margin-bottom:6px}
+#pulse .heading button {background:none;border:0;color:var(--accent);font-size:.84rem;padding-inline:6px}
+#recap {font-size:.9rem;line-height:1.65;color:var(--muted);margin-bottom:15px}
+.pulse-links {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pulse-links button.light {flex:1;white-space:nowrap;min-height:42px;padding:7px 12px;background:var(--field);color:var(--text);border:1px solid var(--line);font-size:.84rem}
+.pulse-links button.light:hover,.pulse-links button[aria-pressed=true] {color:var(--accent);background:var(--green-light);border-color:var(--accent)}
+#overview #ledgerSyncStatus[data-state="synced"] {width:auto;height:auto;position:static;clip-path:none;overflow:visible;margin:8px 0 0;font-size:.72rem;color:var(--muted);line-height:1.45}
+#ledgerSyncStatus::before {content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 7px 1px 1px;background:#db9929}
+#ledgerSyncStatus[data-state=synced]::before {background:#26a682}
+#ledgerSyncStatus[data-state=failed]::before {background:#dc564b}
+#overview #queueReview {margin-top:8px}
+#overview .account-record[data-wallet],#overview .balance[data-wallet] {--wallet:#176b65;--wallet-hi:#58d4ae}
+#overview [data-wallet="gcash"]:is(.balance,.account-record) {--wallet:#123999;--wallet-hi:#54bdff}
+#overview [data-wallet="mari"]:is(.balance,.account-record) {--wallet:#79260c;--wallet-hi:#ffb150}
+#overview [data-wallet="union"]:is(.balance,.account-record) {--wallet:#6d2808;--wallet-hi:#ff722b}
+#overview [data-wallet="maya"]:is(.balance,.account-record) {--wallet:#0c342b;--wallet-hi:#33ec89}
+#overview [data-wallet="bpi"]:is(.balance,.account-record) {--wallet:#74142c;--wallet-hi:#f4ad43}
+#overview .balance[data-wallet]:not([data-wallet="all"]) .pattern {filter:none;background:radial-gradient(ellipse at 86% 90%,var(--wallet-hi),transparent 48%),linear-gradient(114deg,var(--wallet) 40%,color-mix(in srgb,var(--wallet) 70%,var(--wallet-hi)))}
+#overview .balance[data-wallet]:not([data-wallet="all"]) .pattern::after {content:"";display:block;position:absolute;inset:0;background:repeating-radial-gradient(ellipse 56% 105% at 94% 115%,transparent 0 12px,#ffffff38 13px,transparent 14px);mask-image:linear-gradient(90deg,transparent 32%,black)}
+#overview .balance[data-wallet="mari"] .pattern::after {transform:scaleY(-1)}
+#overview .balance[data-wallet="union"] .pattern::after {transform:skewX(-26deg)}
+#overview .account-record[data-wallet]:not([data-wallet="other"]) .account-glyph {color:#fff;background:var(--wallet);border-radius:12px}
+#overview .transaction .merchant-mark,#overview .recent-row .merchant-mark {color:white!important;background:var(--brand)!important;font:800 .97rem Manrope,system-ui!important}
+#overview #entries .transaction .merchant-mark::before {content:none}
+#insightSheet {width:min(540px,calc(100vw - 24px));max-height:88dvh;overscroll-behavior:contain}
+#insightContent {min-width:0;margin-top:18px}
+#insightContent h4 {margin:24px 0 8px;font-size:1rem}
+#insightContent .card-note, #insightContent .empty,.checkpoint p {font-size:.86rem;line-height:1.6;color:var(--muted)}
+#insightContent .row span {min-width:0;overflow-wrap:anywhere}
+#insightContent .row {flex-wrap:wrap;gap:10px}
+#insightContent .row span {flex:1 1 120px}
+#insightContent .row b {flex:0 0 auto;max-width:100%;margin-inline-start:auto}
+.pair-record {padding:8px 0 14px}
+.month-step {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block:18px}
+.month-step button {min-width:44px;min-height:44px}
+.month-step [data-month] {font-size:1.45rem;padding:0}
+.heat {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:center;text-align:center}
+.heat small {color:var(--muted);padding-bottom:6px}
+.heat button {min-height:0;min-width:0;padding:0;aspect-ratio:1;border:0;box-shadow:none;border-radius:11px;font:700 .9rem Manrope,system-ui;background:var(--field);color:var(--text)}
+.heat button[aria-current],.heat button:hover {outline:2px solid var(--accent);outline-offset:1px}
+.heat button[data-level="1"],.heat-key i:nth-of-type(1){background:#cff3e7;color:#12483b}
+.heat button[data-level="2"],.heat-key i:nth-of-type(2){background:#83dabe;color:#073b2e}
+.heat button[data-level="3"],.heat-key i:nth-of-type(3){background:#15836a;color:#fff}
+.heat button[data-level="4"],.heat-key i:nth-of-type(4){background:#065141;color:#fff}
+.heat button[data-level="refund"]{background:#b6daff;color:#103656}
+.heat-key {display:flex;gap:5px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:.72rem;margin:18px 0}
+.heat-key i {width:13px;height:13px;border-radius:4px}
+.heat-key span:last-child {margin-left:auto}
+.story {border-radius:22px;padding:20px 23px 27px;min-height:265px;background:linear-gradient(115deg,#073741 5%,#073741b5 60%,#0f656d6b),var(--landscape) center/cover,#0a5754;color:#fff;touch-action:pan-y pinch-zoom;overflow-wrap:anywhere}
+.story-1 {background:radial-gradient(ellipse at bottom right,#a869ba,transparent 64%),#322b59}
+.story-2 {background:radial-gradient(ellipse at bottom right,#3f9fc4,transparent 64%),#113565}
+.story-3 {background:radial-gradient(ellipse at bottom right,#3cb888,transparent 64%),#093936}
+.story-dots {display:flex;gap:5px;margin-bottom:36px}
+.story-dots i {height:3px;flex:1;border-radius:5px;background:#ffffff45}
+.story-dots .read {background:white}
+#insightContent .story h4 {margin:16px 0 5px;font-weight:600;color:white}
+.story strong {font-size:clamp(1.6rem,7vw,2.45rem);line-height:1.16;letter-spacing:-.055em}
+.story small,.story p {color:#ebfcff;font-size:.86rem}
+.health-ring {display:grid;place-items:center;width:150px;aspect-ratio:1;margin:24px auto;border-radius:50%;background:conic-gradient(var(--accent) var(--score),var(--line) 0)}
+.health-ring strong {display:grid;place-content:center;text-align:center;width:130px;aspect-ratio:1;border-radius:50%;font-size:2rem;background:var(--surface)}
+.health-ring small {font-size:.78rem;color:var(--muted)}
+.order-line,.row-buttons {display:flex;align-items:center;gap:6px}
+.order-line {padding-block:8px}
+.order-line label {flex:1;margin:0}
+.order-line button {min-width:40px;padding-inline:9px}
+.row-buttons {flex:0 0 auto}
+#entries .row-buttons button {min-width:38px;padding-inline:9px}
+#entries .row-buttons .row-more {letter-spacing:1px;border:0;background:transparent}
+#rowActions .danger {color:var(--error)}
+#rowActions h3 {overflow-wrap:anywhere}
+#settingsAutomation > div:first-child {margin-bottom:18px}
+#settingsAutomation #manageCapture {margin-top:12px}
+#checkpointList .checkpoint {padding:14px 0;border-top:1px solid var(--line)}
+.tap-pad {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.tap-pad button {font-size:1.25rem;min-height:50px}
+.pad-toggle {font-size:.8rem;margin-block:5px}
+.loading-scene {width:min(350px,78vw);display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-inline:auto}
+.loading-scene i {display:block;border-radius:16px;background:linear-gradient(110deg,var(--line) 25%,var(--field) 50%,var(--line) 75%);background-size:225% 100%;height:64px}
+.loading-scene i:first-child,.loading-scene i:last-child {grid-column:1/-1;height:106px}
+.loading-scene i:last-child {height:20px}
+#startup:has(#retryStartup:not([hidden])) .loading-scene {display:none}
+@media(prefers-reduced-motion:no-preference){
+ .loading-scene i {animation:sheen 1.6s ease-in-out infinite}
+ @keyframes sheen {to{background-position:-220% 0}}
+}
+@media(max-width:730px){
+ #overview #pulse {padding:13px 15px;margin-top:12px}
+ #overview #pulse .heading {gap:4px;flex-wrap:wrap}
+ #overview #pulse h2 {font-size:.95rem}
+ #pulse h2 svg {display:none}
+ #recap {font-size:.82rem;margin-bottom:12px}
+ .pulse-links {gap:5px}
+ .pulse-links button.light {font-size:.77rem;padding-inline:6px;min-height:42px}
+ #overview #ledgerSyncStatus[data-state="synced"]{font-size:.68rem;margin-top:5px}
+ #overview[data-current-view="activity"] #entries .row-buttons [data-edit] {display:none}
+ #overview[data-current-view="activity"] #entries .transaction .row-more {width:44px;min-height:44px;font-size:13px;padding:0;letter-spacing:0;color:var(--muted)}
+ #overview[data-current-view="activity"] #entries .transaction .row-more::after {content:none}
+ dialog:has(#qAmount),#rowActions,#insightSheet {margin:auto auto 0;width:100%;max-width:none;max-height:92dvh;padding:18px 18px calc(18px + env(safe-area-inset-bottom));border-radius:23px 23px 0 0}
+ dialog:has(#qAmount) form > button[type=submit],dialog:has(#qAmount) form > button:last-child {position:sticky;bottom:0;z-index:2}
+ .heat {gap:5px}
+ .heat button {border-radius:9px;font-size:.83rem}
+}
+@media(max-width:350px){
+ #overview #pulse .heading button {font-size:.74rem}
+ .pulse-links button.light {font-size:.72rem}
+}

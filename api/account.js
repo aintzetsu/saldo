@@ -1,6 +1,7 @@
 import {emailAuth} from '../lib/email-auth.js';
 import {captureInbox,manageInbox,isInboxAction,protectInboxSave,publicInboxLedger} from '../lib/inbox.js';
 import {passkeys} from '../lib/passkeys.js';
+import {checkpoint,loadPoints} from '../lib/restore-points.js';
 import {recordActivity} from '../lib/activity-history.js';
 import { randomBytes, createHash } from 'node:crypto';
 import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob';
@@ -11,6 +12,11 @@ const token=()=>randomBytes(32).toString('base64url');
 const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const lifetime=7*24*60*60;
 const cookie=(value,seconds)=>`__Host-saldo=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${seconds}`;
+async function backup(owner,before,state){
+ const point=checkpoint(before,state);
+ await Promise.all(point.slots.map(slot=>put('restore-points/'+owner+'/'+slot,JSON.stringify(point.document),{...privateBlob,allowOverwrite:true})));
+ state.lastCheckpoint=point.date;
+}
 async function fetchDoc(path){
  // Request the original representation so its ETag works for conditional writes.
  const r=await get(path,{access:'private',useCache:false,headers:{'Accept-Encoding':'identity'}});
@@ -27,7 +33,7 @@ export default async function handler(req,res){
  const fail=(status,error)=>res.status(status).json({error});
  try{
   if(!['GET','POST'].includes(req.method))return fail(405,'Unsupported method.');
-  if(req.method==='POST'&&req.body?.action==='inboxCapture')return await captureInbox({req,res,fetchDoc,put,privateBlob,fail});
+  if(req.method==='POST'&&req.body?.action==='inboxCapture')return await captureInbox({req,res,fetchDoc,put,privateBlob,fail,backup});
   if(req.method==='POST'&&(req.headers.origin!=='https://'+req.headers.host||!req.headers['content-type']?.startsWith('application/json')))return fail(403,'Open Saldo to make changes.');
   const body=req.body||{},op=req.method==='GET'?'load':body.action;
   const keyFlow=owner=>passkeys({req,res,op,owner,fetchDoc,put,privateBlob,hash,token,signIn});
@@ -53,7 +59,12 @@ export default async function handler(req,res){
   if(op==='emailLink')return await emailFlow(session.data.owner);
   const owner=session.data.owner;
   const ledger='ledgers/'+owner;
-  if(isInboxAction(op))return await manageInbox({req,res,owner,fetchDoc,put,privateBlob,fail});
+  if(op==='restorePoints'){
+   if(body.owner!==owner)return fail(409,'Sign in to the original ledger to access its backups.');
+   const result=await loadPoints(owner,body.slot,fetchDoc);
+   return result?res.json(result):fail(404,'This restore point is unavailable.');
+  }
+  if(isInboxAction(op))return await manageInbox({req,res,owner,fetchDoc,put,privateBlob,fail,backup});
   if(op==='load'){
    const doc=await fetchDoc(ledger);
    if(!doc)return fail(404,'Your ledger could not be found.');
@@ -66,6 +77,8 @@ export default async function handler(req,res){
   if(!canonical||canonical.version!==body.version)return fail(409,'The ledger changed before this save could finish. Try saving again.');
   const state=protectInboxSave(body.data,canonical.data);
   const activityHistory=recordActivity(canonical.data,state);
+  if(Buffer.byteLength(JSON.stringify(state))>2000000)return fail(413,'Ledger exceeds the 2 MB account limit.');
+  await backup(owner,canonical.data,state);
   const json=JSON.stringify(state);
   if(Buffer.byteLength(json)>2000000)return fail(413,'Ledger exceeds the 2 MB account limit.');
   const saved=await put(ledger,json,{...privateBlob,allowOverwrite:true,ifMatch:body.version});

@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline entry · Saldo</title><link rel="stylesheet" href="/offline.css"><script src="/offline-entry.js" defer></script></head>
+<body><main><strong>saldo</strong><h1>Offline entry</h1><p id="notice" role="status">Reconnect to access your ledger.</p>
+<form hidden><label>Type<select id="kind"><option>Expense</option><option>Income</option></select></label>
+<label>Amount (PHP)<input required id="amount" type="number" step=".01" min=".01" max="100000000000" inputmode="decimal"></label>
+<label>Account<select id="account" required></select></label><label>Date<input type="date" id="date" required></label>
+<label>Category<input id="category" maxlength="60" placeholder="Other"></label>
+<label>Description (optional)<input id="description" maxlength="140"></label>
+<button>Save on this device</button></form><button id="retry">Reconnect</button></main></body></html>

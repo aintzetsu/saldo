@@ -43,7 +43,7 @@
     ?'<button type="button" class="light" data-account-restore="'+id+'" aria-label="'+escapeText('Restore '+account.name)+'">Restore</button>'
     :'<button type="button" class="light" data-account-reconcile="'+id+'" aria-label="'+escapeText('Reconcile '+account.name)+'">Reconcile statement</button>')+
    '</div></details>';
-  return '<div class="account-record row" data-account-type="'+accountType+'">'+
+  return '<div class="account-record row" data-wallet="'+window.saldoModel.wallet(account.name)+'" data-account-type="'+accountType+'">'+
    '<a class="account-record-main" href="#activity" data-account-activity="'+id+'"><svg class="ui-icon account-glyph" aria-hidden="true"><use href="#i-'+icon+'"/></svg><span>'+name+'<em>'+type+'</em></span>'+
    '<b class="account-record-amount">'+amount+'</b></a>'+controls+'</div>';
  }
@@ -284,6 +284,7 @@
   const editAccounts=[editing?.account,editing?.to];
   const retained=[...active.map(account=>account.id),...editAccounts];
   restrictAccounts($('acct'),retained);
+  if(kind==='entry'&&!editing&&active.some(a=>a.id===balanceAccount))$('acct').value=balanceAccount;
   if($('to'))restrictAccounts($('to'),['',...retained]);
  };
  $('entries').onclick=event=>{
@@ -312,6 +313,7 @@
    label('Note (optional)','<input id="qNote" maxlength="140">'),
    state=>{
     const account=$('qAccount').value,category=$('qCat').value.trim()||'Other';
+    if(cents($('qAmount').value)<=0)throw Error('Enter a positive expense amount.');
     if(!activeAccounts(state).some(item=>item.id===account))throw Error('Choose an active account.');
     state.quickExpenseAccount=account;
     state.entries.unshift({id:crypto.randomUUID(),description:$('qNote').value.trim()||category,account,category,date:today(),amount:-cents($('qAmount').value)});
@@ -319,7 +321,7 @@
    });
   $('qAmount').placeholder='0.00';
   amountPresets($('qAmount'));
-  $('qAccount').value=lastAccount.id;
+  $('qAccount').value=accounts.some(a=>a.id===balanceAccount)?balanceAccount:lastAccount.id;
   $('qCat').value=recentCategories[0]||'Food';
   window.saldoTracking?.categoryDropdown($('qCat'));
   window.saldoTracking?.watchDraft($('qNote'),$('qCat'));
@@ -339,7 +341,7 @@
  saveLedger=async function(data){
   const before=read();
   let added=null;
-  if(data.entries.length===before.entries.length+1){
+  if(manualEntryForm()&&data.entries.length===before.entries.length+1){
    const {entries:priorEntries,quickExpenseAccount:priorQuick,...priorFields}=before;
    const {entries:newEntries,quickExpenseAccount:nextQuick,...nextFields}=data;
    if(JSON.stringify(priorFields)===JSON.stringify(nextFields)){
@@ -351,6 +353,10 @@
    }
   }
   const result=await submitLedger(data);
+  if(result?.queued){
+   latestSave=null;saveMessage.textContent='Saved on this device. Balances update after sync.';
+   refreshSaveNotice();return result;
+  }
   latestSave=added?{...added,version:window.saldoAccount.version}:null;
   saveMessage.textContent=added?'Transaction saved.':'';
   refreshSaveNotice();

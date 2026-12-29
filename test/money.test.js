@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {analyze,brand,wallet,monthAt,shift} from '../public/money-model.js';
+import {captureInbox,publicInboxLedger} from '../lib/inbox.js';
+import {checkpoint,loadPoints} from '../lib/restore-points.js';
+
+const owner='a'.repeat(64),keys=['b','c'].map(c=>owner+'.'+c.repeat(43));
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Manila'}).format(new Date());
+function ledger(enabled=true){
+ const accounts=[{id:'wallet',name:'GCash'},{id:'bank',name:'MariBank'}];
+ const sources=accounts.map((a,i)=>({id:'source-'+i,keyHash:createHash('sha256').update(keys[i]).digest('hex'),label:a.name,accountId:a.id,provider:a.name.toLowerCase(),autoSave:true,sender:a.name,configRevision:'revision-1'}));
+ return {accounts,entries:[],autoPairTransfers:enabled,trackingInbox:{sources,events:[],items:[]}};
+}
+async function alert(state,i,options={}){
+ const source=state.trackingInbox.sources[i];
+ const text=options.text||['InstaPay transfer successful',i?'Received PHP 250.00':'Sent PHP 250.00','Date: '+(options.date||today),'Ref No: '+(options.ref||'123456789123')].join('\n');
+ const req={method:'POST',headers:{authorization:'Bearer '+keys[i],'content-type':'application/json'},body:{text,sender:options.sender||source.sender}};
+ return captureInbox({req,res:{json:data=>data.status},fetchDoc:async()=>({version:'1',data:structuredClone(state)}),put:async(path,json)=>{Object.assign(state,JSON.parse(json));return {etag:'2'}},privateBlob:{},fail:(code,msg)=>{throw Error(code+' '+msg)}});
+}
+test('trusted transfers link only once and in either order',async()=>{
+ for(const i of [0,1]){
+  const s=ledger();
+  assert.equal(await alert(s,i),'pending');
+  assert.equal(await alert(s,1-i),'matched');
+  assert.equal(await alert(s,1-i),'duplicate');
+  assert.equal(s.entries.length,2);
+  const [a,b]=s.entries;
+  assert.equal(a.link,b.id);assert.equal(b.link,a.id);assert.equal(a.amount+b.amount,0);
+  assert.equal(s.trackingInbox.items.filter(d=>d.status==='pending').length,0);
+ }
+});
+test('disabled, mismatched, untrusted or changed sources remain for review',async()=>{
+ for(const mode of ['disabled','ref','date','sender','rotate','disabled-source','failed']){
+  const s=ledger(mode!=='disabled');
+  await alert(s,0);
+  if(mode==='rotate')s.trackingInbox.sources[0].configRevision='revision-2';
+  if(mode==='disabled-source')s.trackingInbox.sources[0].autoSave=false;
+  const options={ref:{ref:'55555555555'},date:{date:shift(today,-1)},sender:{sender:'Untrusted'},failed:{text:'Failed transfer received PHP 250.00 Date: '+today+' Ref No: 123456789123'}};
+  assert.equal(await alert(s,1,options[mode]),'pending',mode);
+  assert.equal(s.entries.length,0,mode);
+ }
+});
+test('capture learns local merchants with user rules taking priority',async()=>{
+ const s=ledger(),text='Paid PHP 125.00 at Jollibee\nDate: '+today+'\nReference: 9988776655';
+ assert.equal(await alert(s,0,{text}),'saved');assert.equal(s.entries[0].category,'Food');
+ s.trackingRules=[{match:'jollibee',category:'Lunch'}];
+ await alert(s,0,{text:text.replace('125','150').replace('9988776655','1111111122')});
+ assert.equal(s.entries[0].category,'Lunch');
+ assert.equal(brand('GRAB FOOD PH').name,'GrabFood');assert.equal(wallet('Test UnionBank'),'union');
+});
+test('calendar, recurring pattern, spike, rising costs and health use posted data',()=>{
+ const s=ledger(),now='2026-04-30';
+ const add=(date,description,amount,category='Bills',extra={})=>s.entries.push({id:String(s.entries.length),account:'wallet',date,amount,description,category,...extra});
+ for(const [i,n] of [10000,12000,14000].entries())add(monthAt('2026-04',i-3)+'-05','Electric',-n);
+ for(const n of [1,8,15,22,29])add(shift(now,-n),'Spotify PH',-10000,'Entertainment');
+ add(now,'Salary',200000);add(now,'Large expense',-60000,'Entertainment');
+ add(now,'Refund',5000,'Entertainment',{refundOf:'9'});add(now,'Transfer',-100000,'Other',{to:'bank'});
+ add(now,'Paired',-20000,'Other',{link:'paired'});add(shift(now,1),'Future',-20000);
+ const result=analyze(s,now,v=>brand(v)?.name||v,e=>[[e.category,-e.amount]]);
+ assert.equal(result.days.get(now),55000);assert.equal(result.months.get('2026-04').spent,105000);
+ assert.equal(result.repeats[0].next,'2026-05-06');assert.equal(result.alerts.length,1);
+ assert.equal(result.rising[0].end,14000);assert.ok(result.health.score>=0&&result.health.score<=100);
+ assert.equal(monthAt('2026-12',1),'2027-01');
+});
+test('private recovery snapshots rotate, retain deletions and exclude capture credentials',async()=>{
+ const s=ledger();s.entries=[{id:'sample'}];
+ const t=Date.parse('2026-12-31T15:59:00Z');
+ const first=checkpoint(s,s,t);
+ assert.equal(first.slots.length,1);s.lastCheckpoint=first.date;
+ assert.equal(checkpoint(s,s,t).slots.length,0);
+ const removed=checkpoint(s,{...s,entries:[]},t+120000);
+ assert.ok(removed.slots.includes(3));assert.equal(removed.document.ledger.entries.length,1);
+ assert.equal(removed.document.ledger.trackingInbox,undefined);assert.equal(publicInboxLedger(s).lastCheckpoint,undefined);
+ const fetchDoc=async path=>path==='restore-points/'+owner+'/3'?{data:removed.document}:null;
+ assert.equal((await loadPoints(owner,undefined,fetchDoc)).points.length,1);
+ assert.equal(await loadPoints(owner,'../',fetchDoc),null);assert.equal(await loadPoints('other',3,fetchDoc),null);
+});

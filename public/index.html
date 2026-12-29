@@ -22,6 +22,7 @@
  <link rel="preload" href="/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
  <link rel="stylesheet" href="/design.css">
  <link rel="stylesheet" href="/details.css">
+ <link rel="stylesheet" href="/money.css">
  <script src="/assets/passkey.js" defer></script>
  <script src="session.js" defer></script>
 </head>
@@ -75,6 +76,7 @@
   </div>
  </header>
  <main id="startup" class="startup-layout">
+  <div class="loading-scene" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <p id="startupStatus" role="status">Opening Saldo…</p>
   <button id="retryStartup" type="button" hidden>Retry loading</button>
   <noscript>Enable JavaScript to open Saldo.</noscript>
@@ -299,7 +301,9 @@
     <summary><svg class="ui-icon shield" aria-hidden="true"><use href="#i-shield"/></svg>Account and sign-in</summary>
     <div class="workspace-fold-body">
      <div class="settings-action-list">
-      <button id="passRegister" class="light">Add a passkey</button>
+      <button id="passRegister" class="light">Set up a passkey</button>
+      <p class="card-note">Use Face ID, your fingerprint or your device PIN where supported. Sign out to lock Saldo, then choose Sign in with a passkey.</p>
+      <button id="lockNow" class="light" type="button">Lock now and sign out</button>
       <button type="button" class="light" id="linkEmailStart">Link an email address</button>
      </div>
      <div id="linkEmailFlow"></div>
@@ -310,6 +314,7 @@
     <div class="workspace-fold-body settings-action-list">
      <button id="migrate" class="light">Import ledger backup</button>
      <button id="exportLedger" class="light">Download ledger backup</button>
+     <button id="restorePoints" class="light" type="button">Automatic backups</button>
     </div>
    </details>
    <p id="toolStatus" role="status"></p>

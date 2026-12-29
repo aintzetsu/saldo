@@ -62,7 +62,20 @@ const categoryIcons=new Map(Object.entries({
  food:'food',groceries:'groceries',transport:'transport',shopping:'shopping',housing:'overview',
  bills:'receipt',health:'health',entertainment:'entertainment'
 }));
+const merchantSymbols={
+ Spotify:'<circle cx="12" cy="12" r="11" fill="#fff"/><path d="M5 9Q12 6 19 10M6 12Q12 10 18 13M7 15Q12 13.5 17 16" stroke="#087046" stroke-width="1.8" stroke-linecap="round" fill="none"/>',
+ Netflix:'<path fill="#fff" d="M5 2h4v20H5zm10 0h4v20h-4z"/><path fill="#ffb5b5" d="M5 2h4l10 20h-4z"/>',
+ 'YouTube Premium':'<rect x="1" y="4" width="22" height="16" rx="5" fill="white"/><path fill="#c21e25" d="M10 8v8l7-4z"/>',
+ Shopee:'<path d="M4 7h16l1 14H3zM8 8V6a4 4 0 0 1 8 0v2" fill="none" stroke="white" stroke-width="1.8"/><path d="M15 11c-5-3-8 2-3 3s2 6-3 3" stroke="white" stroke-width="1.6" fill="none"/>',
+ 'McDonald’s':'<path d="M2 21C2 1 12-6 12 19C12-6 22 1 22 21" stroke="#ffdc59" fill="none" stroke-width="2.8"/>'
+};
 function transactionIcon(entry,kind,css){
+ const brand=kind!=='transfer'&&window.saldoModel.brand(entry.description);
+ if(brand){
+  const symbol=merchantSymbols[brand.name];
+  const mark=symbol?'<svg viewBox="0 0 24 24" width="22" height="22">'+symbol+'</svg>':brand.mark;
+  return '<span class="'+css+' merchant-mark" aria-hidden="true" style="--brand:'+brand.color+'">'+mark+'</span>';
+ }
  const name=kind==='transfer'?'activity':kind==='expense'?
   (entry.splits?.length?'receipt':categoryIcons.get(entry.category?.toLowerCase())||'expense'):kind;
  return '<span class="'+css+'" data-icon="'+name+'" aria-hidden="true"><svg class="ui-icon"><use href="#i-'+name+'"/></svg></span>';
@@ -219,7 +232,7 @@ function renderRecent(entries,accounts){
   const detail=[date,description,kind==='transfer'?transferDetail:kind==='refund'?'Linked refund':entry.splits?.length?'Split expense':entry.category===entry.description?'':entry.category].filter(Boolean).join(' · ');
   const amount=(!amountsHidden()&&(kind==='income'||kind==='refund')?'+':'')+money(entry.amount);
   return '<div class="row recent-row '+kind+'">'+transactionIcon(entry,kind,'recent-icon')+
-   '<span>'+escapeText(entry.description)+'<em>'+escapeText(detail)+'</em></span>'+
+   '<span>'+escapeText(window.saldoEnhancements?.merchant(entry.description)||entry.description)+'<em>'+escapeText(detail)+'</em></span>'+
    '<b>'+escapeText(amount)+'</b></div>';
  }).join('')||hint('Your latest transactions will appear here.');
 }
@@ -274,7 +287,12 @@ function displayBalance(balances){
  if(!account)balanceAccount=null;
  const total=account?balances.get(account.id):[...balances.values()].reduce((sum,value)=>sum+value,0);
  $('balance-label').textContent=account?account.name:'Combined balance';
- $('total').textContent=money(total);
+ const field=$('total'),previous=field.textContent;
+ field.textContent=money(total);
+ if(previous&&previous!==field.textContent&&!amountsHidden()&&field.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  field.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:260,easing:'ease-out'});
+ }
+ $('balance-label').closest('.balance').dataset.wallet=account?window.saldoModel.wallet(account.name):'all';
  $('total').style.setProperty('--digits',Math.max(10,$('total').textContent.length));
  $('count').textContent=account?account.type:db.accounts.length+' tracked account'+(db.accounts.length===1?'':'s');
  $('balanceControls').hidden=!onHome||!db.accounts.some(a=>!a.archived);

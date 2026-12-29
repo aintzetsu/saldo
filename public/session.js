@@ -11,6 +11,7 @@ async function accountRequest(body){
 const inboxRequest=body=>accountRequest(body);
 function setLedgerSync(state){
  const status=element('ledgerSyncStatus');
+ if(window.saldoOutbox?.status(state))return;
  if(state==='synced'&&window.saldoSyncRecovery?.pending()){
   status.dataset.state='pending';
   status.textContent='Unsaved changes are waiting for review.';
@@ -46,11 +47,16 @@ async function saveLedger(data){
   'A change is waiting to sync. Open Review unsaved changes to finish saving it.';
  if(window.saldoSyncRecovery?.pending())throw Error(reviewMessage);
  const before=read();
+ const addition=manualEntryForm()?freshManualEntry(before,data):null;
+ if(addition&&window.saldoOutbox&&!navigator.onLine)return window.saldoOutbox.queue(addition.entry,before,data);
  setLedgerSync('saving');
  try{
   await writeLedger(data,before);
   setLedgerSync('synced');
  }catch(error){
+  if(addition&&window.saldoOutbox&&(!navigator.onLine||['TypeError','AbortError','TimeoutError'].includes(error.name))&&!error.status){
+   return window.saldoOutbox.queue(addition.entry,before,data);
+  }
   setLedgerSync('failed');
   if(window.saldoSyncRecovery?.capture(before,data,error)){
    throw Error(reviewMessage);
@@ -110,6 +116,9 @@ async function writeLedger(data,base){
 }
 
 function sameLedgerValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+function manualEntryForm(){
+ return Boolean(document.querySelector('#entryEditor[open] #form[aria-busy="true"] #amount,dialog[open] form[aria-busy="true"] #qAmount'));
+}
 function ledgerWithoutInbox({trackingInbox,activityHistory,...data}){return data}
 function ledgerSaveConflict(){
  return Object.assign(Error('Your ledger changed. Review the latest transactions before saving again.'),{status:409});
@@ -170,13 +179,17 @@ function loadLedgerScript(name){
 async function start(){
  try{
   window.saldoAccount=await accountRequest();
-  for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import','ledger-enhancements','sync-recovery']){
+  window.saldoModel=await import('/money-model.js');
+  for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import','ledger-enhancements','sync-recovery','insights','personalize','outbox']){
    await loadLedgerScript(name);
   }
   showPage('ledger');
   setLedgerSync('synced');
  }catch(err){
-  if(err.status===401){showPage('sign-in');return}
+  if(err.status===401){
+   try{localStorage.removeItem('saldo-offline-accounts')}catch{}
+   showPage('sign-in');return;
+  }
   startupStatus.textContent='Saldo couldn’t load your ledger. Try again in a moment.';
   retryStartup.hidden=false;
  }
@@ -207,7 +220,7 @@ element('register').onclick=()=>{
 element('copyKey').onclick=async()=>{try{await navigator.clipboard.writeText(element('newKey').value);statusLine.textContent='Key copied.'}catch{element('newKey').select();statusLine.textContent='Copy the selected key.'}};
 element('cancelKey').onclick=()=>{element('newKey').value='';element('enroll').hidden=true;element('loginForm').hidden=false;statusLine.textContent='';element('register').focus()};
 element('confirmKey').onclick=()=>authenticate('create',element('newKey').value);
-element('logout').onclick=async()=>{try{await accountRequest({action:'logout'});reloadAfterAccountChange()}catch(e){alert(e.message)}};
+element('logout').onclick=async()=>{try{await accountRequest({action:'logout'});window.saldoOutbox?.forget();reloadAfterAccountChange()}catch(e){alert(e.message)}};
 
 async function usePasskey(register){
  const feedback=register?element('toolStatus'):statusLine;

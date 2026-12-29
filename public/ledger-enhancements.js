@@ -8,7 +8,7 @@
  const getLocal = name => { try { return JSON.parse(localStorage.getItem(scopedKey(name))); } catch { return null; } };
  const putLocal = (name,value) => { try { localStorage.setItem(scopedKey(name),JSON.stringify(value)); } catch {} };
  const merchantKey = name => String(name||'').trim().toLowerCase().replace(/\s+/g,' ');
- const merchant = name => db.merchantAliases?.find(item => item.key===merchantKey(name))?.name || name;
+ const merchant = name => db.merchantAliases?.find(item => item.key===merchantKey(name))?.name || window.saldoModel.brand(name)?.name || name;
  const article = (id,title) => '<article id="'+id+'" class="tools"><div class="heading"><h2>'+title+'</h2></div>';
  const action = (id,text) => '<button type="button" class="light" id="'+id+'">'+text+'</button>';
  const panels = (id,view,markup) => {
@@ -138,15 +138,19 @@
   const selected=get('checkupAccount'), actual=get('checkupActual');
   function renderCheckup(){
    const id=selected.value, expected=balanceThroughToday(db,id), cutoff=today();
-   let difference='';
+   let difference='',gap=null;
    if(actual.value){
     try{
      const delta=cents(actual.value)-expected;
+     gap=delta;
      difference=row('Difference',delta>0?'Bank balance is higher':delta<0?'Saldo balance is higher':'Balances match',money(Math.abs(delta)));
     }catch{}
    }
    get('checkupResults').innerHTML=row('Recorded balance','Transactions through '+cutoff,money(expected))+difference;
    const drafts=(db.trackingInbox?.items||[]).filter(item=>item.status==='pending'&&item.accountId===id);
+   const clues=drafts.filter(d=>gap&&d.amount===gap&&(!d.date||d.date<=cutoff));
+   if(clues.length)get('checkupResults').insertAdjacentHTML('beforeend',
+    '<h4>Possible missing transaction</h4>'+clues.slice(0,3).map(d=>row(d.description,'This pending alert matches the balance difference. Review it in Activity Inbox.',money(d.amount))).join(''));
    const matches=[];
    for(const pair of candidates(db)){
     if(pair.dup||![pair.a.account,pair.b.account].includes(id))continue;
@@ -282,7 +286,11 @@
   }
   const bills=due.filter(item=>ids.has(item.account)||!active.has(item.account)).reduce((total,item)=>total+item.amount,0);
   const estimate=available-scheduled-bills-config.buffer;
+  const daysLeft=Math.max(1,Math.round((Date.parse(plan.date)-Date.parse(now))/day));
+  const daily=Math.floor(Math.max(0,estimate)/daysLeft);
   get('safeSpendRows').innerHTML=row('Available until payday','Before income expected on '+plan.date,money(Math.max(0,estimate)))+
+   row('Daily allowance','Across '+daysLeft+' day'+(daysLeft===1?'':'s')+' before payday',money(daily))+
+   row('Projected before payday','After planned bills and outflows, before your buffer and everyday spending',money(available-scheduled-bills))+
    row('Set aside','Unpaid bills, scheduled outflows and buffer',money(bills+scheduled+config.buffer))+
    (due.some(item=>!active.has(item.account))?hint('Bills without an active payment account are included in the amount set aside.'):'')+
    (estimate<0?row('Shortfall','Based on the selected accounts',money(-estimate)):'')+dueMarkup;
@@ -383,7 +391,8 @@
    if(entry.to)rows.push(row(entry.description,accountLabel(entry.account)+' → '+accountLabel(entry.to)+' · '+entry.date,money(Math.abs(entry.amount))));
    else if(entry.link&&entry.amount<0&&byId.has(entry.link)){
     const other=byId.get(entry.link);
-    rows.push(row(entry.description,accountLabel(entry.account)+' → '+accountLabel(other.account)+' · '+entry.date+' / '+other.date,money(-entry.amount)));
+    rows.push('<div class="pair-record">'+row(entry.description,accountLabel(entry.account)+' → '+accountLabel(other.account)+' · '+entry.date+' / '+other.date,money(-entry.amount))+
+     '<button class="light" type="button" data-unpair="'+html(entry.id)+'">Unlink pair</button></div>');
    }
   }
   const suggested=[];
@@ -400,6 +409,23 @@
   }).join('');
   popup('Transfer pairs','<h4>Possible matches</h4>'+(optionsMarkup||hint('No matches waiting for review.'))+
    '<h4>Recorded transfers</h4>'+(rows.slice(0,100).join('')||hint('No transfers recorded.')),()=>{});
+  extra.querySelectorAll('[data-unpair]').forEach(button=>{
+   button.onclick=async()=>{
+    if(button.textContent==='Unlink pair'){button.textContent='Confirm unlink';return}
+    button.disabled=true;
+    try{
+     await update(state=>{
+      const a=state.entries.find(e=>e.id===button.dataset.unpair);
+      const b=state.entries.find(e=>e.id===a?.link);
+      if(!a||!b||b.link!==a.id)throw Error('The transfer changed. Open Transfer pairs again.');
+      delete a.link;delete b.link;
+      if(a.category==='Transfer')a.category='Other';
+      if(b.category==='Transfer')b.category='Other';
+     });
+     extra.close();
+    }catch(error){extra.querySelector('[role=alert]').textContent=error.message;button.disabled=false}
+   };
+  });
   extra.querySelectorAll('[data-link-pair]').forEach(button=>{
    button.onclick=async()=>{
     button.disabled=true;

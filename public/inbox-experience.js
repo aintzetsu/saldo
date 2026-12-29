@@ -148,7 +148,7 @@
   $('inboxHistory').hidden=!recent.length;
   $('inboxReviewed').innerHTML=recent.map(item=>row(item,false)).join('');
   $('captureHealth').hidden=!sources.length;
-  const healthNames={saved:'Saved',pending:'Needs review',duplicate:'Duplicate',rejected:'Rejected'};
+  const healthNames={saved:'Saved',pending:'Needs review',duplicate:'Duplicate',rejected:'Rejected',matched:'Transfer matched'};
   $('captureHealthRows').innerHTML=sources.map((source,index)=>'<div class="row"><span>'+escapeText(source.label)+
    '<em>'+escapeText(accountName(source.accountId)+' · '+(source.health?
     (healthNames[source.health.status]||'Received')+' · '+new Date(source.health.at).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):
@@ -246,7 +246,7 @@
    '<label>Account'+select('inboxSourceAccount',accounts.map(account=>[account.id,account.name]))+'</label>'+
    '<label>App or sender label<input id="inboxSourceSender" type="text" maxlength="100" placeholder="Label used in the shortcut" autocomplete="off"></label>'+
    '<label class="check-control"><input type="checkbox" id="inboxSourceAuto">Auto-save clear matches from this source</label>'+
-   '<p class="card-note">Auto-save requires the expected sender. Ambiguous alerts, possible duplicates, and transfers wait for review.</p>'+
+   '<p class="card-note">Auto-save requires the expected sender. Unclear alerts and possible duplicates wait for review. Enable automatic transfer matching separately in Settings.</p>'+
    (configured?'<p class="card-note">Replacing the key or changing the linked account means updating the key in Shortcuts.</p>':''),
    '<button type="submit">'+(configured?'Save capture settings':'Create capture key')+'</button>'+
    (configured?'<button type="button" class="light" id="inboxRotateKey">Replace key</button>'+

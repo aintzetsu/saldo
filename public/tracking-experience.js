@@ -24,7 +24,9 @@
    const rule=rules.find(item=>item.exact?value===normalize(item.match):value.includes(normalize(item.match)));
    if(rule)return {category:rule.category,source:'rule'};
    const observation=history.get(value);
-   return observation?.count>=2&&!observation.conflict?{category:observation.category,source:'history'}:null;
+   if(observation?.count>=2&&!observation.conflict)return {category:observation.category,source:'history'};
+   const brand=window.saldoModel.brand(value);
+   return brand&&!observation?{category:brand.category,source:'merchant'}:null;
   };
  }
 
@@ -128,7 +130,7 @@
     suggestionText.setAttribute('role','status');
     (categoryPickers.get(category)?.fieldLabel||category.closest('label')).after(suggestionText);
    }
-   suggestionText.textContent=match?(match.source==='rule'?'Filled by a category rule.':'Suggested from your ledger.'):'';
+   suggestionText.textContent=match?(match.source==='rule'?'Filled by a category rule.':match.source==='merchant'?'Suggested from the merchant name.':'Suggested from your ledger.'):'';
   };
   description.addEventListener('input',updateCategory);
   kind?.addEventListener('change',updateCategory);
