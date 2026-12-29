@@ -284,7 +284,7 @@
   const editAccounts=[editing?.account,editing?.to];
   const retained=[...active.map(account=>account.id),...editAccounts];
   restrictAccounts($('acct'),retained);
-  if($('to'))restrictAccounts($('to'),retained);
+  if($('to'))restrictAccounts($('to'),['',...retained]);
  };
  $('entries').onclick=event=>{
   const id=event.target.closest('[data-edit]')?.dataset.edit;

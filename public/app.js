@@ -407,8 +407,20 @@ function amountPresets(field){
 }
 function setupEntryType(){
  const type=$('kind'), group=$('entryTypes');
+ const source=$('acct'),destination=$('to');
+ function syncDestination(){
+  const transfer=type.value==='Transfer';
+  destination.disabled=!transfer;
+  destination.required=transfer;
+  if(!transfer)return;
+  for(const option of destination.options)option.disabled=!option.value||option.value===source.value;
+  if(destination.value===source.value)destination.value='';
+  destination.options[0].textContent=destination.options.length<3?'Add another account to transfer':'Choose destination';
+ }
+ source.addEventListener('change',syncDestination);
  function syncType(){
   const transfer=type.value==='Transfer';
+  syncDestination();
   $('dest').hidden=!transfer;
   $('catField').hidden=transfer;
   for(const button of group.children)button.setAttribute('aria-pressed',String(button.dataset.kind===type.value));
@@ -436,7 +448,7 @@ function openForm(kind){
    '<div hidden>'+select('kind',types.map(k=>[k,k]))+'</div>'+
    label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01" placeholder="0.00"'))+
    fields+label('Date',input('date','type="date" value="'+today()+'"'))+
-   '<div id="dest" hidden>'+label('Destination account',select('to',accounts))+'</div>'+
+   '<div id="dest" hidden>'+label('Destination account',select('to',[['','Choose destination'],...accounts]))+'</div>'+
    label('Description (optional)','<input id="desc" maxlength="140" placeholder="e.g. Lunch at work">')+
    '<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
  }
@@ -485,7 +497,9 @@ $('form').onsubmit=async ev=>{ev.preventDefault();if($('save').disabled)return;
  try{let batch,oldEntries;if(mode==='csv')batch=imported(await $('file').files[0].text(),$('acct').value);
  await withLedgerLock(async()=>{const next=read();
  if(mode==='account'){const name=$('name').value.trim();if(!name)throw Error('Enter an account name.');next.accounts.push({id:crypto.randomUUID(),name,type:$('type').value,opening:cents($('opening').value)})}
- if(mode==='entry'){const account=$('acct').value,kind=$('kind').value,to=kind==='Transfer'?$('to').value:null;if(to===account)throw Error('Choose a different destination account.');const category=$('cat').value.trim()||'Other',description=$('desc').value.trim();const record={account,to,description:manualDescription(kind,category,description),date:$('date').value,category,amount:cents($('amount').value)*(kind==='Income'?1:-1)};
+ if(mode==='entry'){const account=$('acct').value,kind=$('kind').value,to=kind==='Transfer'?$('to').value:null;
+ if(kind==='Transfer'&&(!to||to===account))throw Error('Choose a different destination account.');
+ const category=$('cat').value.trim()||'Other',description=$('desc').value.trim();const record={account,to,description:manualDescription(kind,category,description),date:$('date').value,category,amount:cents($('amount').value)*(kind==='Income'?1:-1)};
  const ref=$('receiptRef');if(ref){record.reference=ref.value.trim();if(record.reference&&next.entries.some(e=>e.id!==editId&&sameReference(e.reference,record.reference))&&!$('allowDuplicate').checked)throw Error('This reference already exists. Check Keep separate to save it anyway.')}
  const original=next.entries.find(entry=>entry.id===editId);
  if(original?.subscriptionId&&kind!=='Expense')throw Error('A recorded subscription renewal must stay an expense.');

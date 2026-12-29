@@ -8,8 +8,9 @@ function receiptFields(reference=''){
 $('entries').onclick=e=>{
  const id=e.target.closest('[data-edit]')?.dataset.edit;if(!id)return;
  const entry=db.entries.find(x=>x.id===id);openForm('entry');editId=id;
- $('title').textContent='Edit transaction';$('kind').value=entry.to?'Transfer':entry.amount>0?'Income':'Expense';$('kind').dispatchEvent(new Event('change'));
+ $('title').textContent='Edit transaction';$('kind').value=entry.to?'Transfer':entry.amount>0?'Income':'Expense';
  $('acct').value=entry.account;if(entry.to)$('to').value=entry.to;$('date').value=entry.date;$('desc').value=entry.description;$('cat').value=entry.category;
+ $('kind').dispatchEvent(new Event('change'));
  window.saldoTracking?.refreshCategory($('cat'));
  window.saldoTracking?.offerCategoryRule(entry);
  $('amount').value=Math.abs(entry.amount)/100;receiptFields(entry.reference);
@@ -112,7 +113,7 @@ $('receiptBtn').onclick=async()=>{
  }catch{failure=true}finally{if(worker)await worker.terminate();btn.disabled=false;btn.textContent='Scan receipt'}
  openForm('entry');$('title').textContent='Review receipt';const gcash=db.accounts.find(a=>/gcash/i.test(a.name));if(gcash)$('acct').value=gcash.id;
  $('amount').value=parsed.amount||'';$('date').value=parsed.date||'';$('desc').value=parsed.description||'';
- $('desc').dispatchEvent(new Event('input'));
  receiptFields(parsed.reference);
+ $('desc').dispatchEvent(new Event('input',{bubbles:true}));
  $('fields').insertAdjacentHTML('afterbegin',hint(failure?'Could not read this image. Enter the details below or close to retry.':'Check the amount, date, recipient and transaction type before saving.'));
 };

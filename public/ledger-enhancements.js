@@ -44,6 +44,10 @@
  get('phoneInboxLink').onclick=()=>{const inbox=get('inboxPanel');if(inbox)inbox.open=true};
  get('phoneLogout').onclick=()=>get('logout').click();
  const shortDate=new Intl.DateTimeFormat('en-PH',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+ function updateToday(stamp){
+  get('phoneToday').dateTime=stamp;
+  get('phoneToday').textContent=shortDate.format(new Date(stamp+'T00:00:00Z'));
+ }
  function placeOverview(){
   const phone=phoneLayout.matches;
   const home=workspace.dataset.currentView==='overview';
@@ -59,10 +63,7 @@
   if(phone&&home)balanceCard.after(actions);
   else intro.append(actions);
   overviewReports.after(get('saldoOnboarding'));
-  const stamp=today();
   get('phoneToday').hidden=!home;
-  get('phoneToday').dateTime=stamp;
-  get('phoneToday').textContent=shortDate.format(new Date(stamp+'T00:00:00Z'));
  }
  phoneLayout.addEventListener('change',placeOverview);
  window.addEventListener('hashchange',placeOverview);
@@ -435,11 +436,12 @@
  const filterIds=['month','activityRange','activityAccount','activityType','activitySearch','activityFrom','activityTo'];
  function keepFilters(){
   const values=Object.fromEntries(filterIds.filter(id=>get(id)).map(id=>[id,get(id).value]));
-  putLocal('activity-filters',{values,category:activity.category});
+  putLocal('activity-filters',{values,category:activity.category,followMonth:values.month===today().slice(0,7)});
  }
  const savedFilters=getLocal('activity-filters');
  if(savedFilters?.values){
   for(const id of filterIds){
+   if(id==='month'&&savedFilters.followMonth)continue;
    const field=get(id),value=savedFilters.values[id];
    if(!field||typeof value!=='string'||field.options&&![...field.options].some(option=>option.value===value))continue;
    field.value=value;
@@ -458,55 +460,88 @@
 
  const draftIds=['acct','kind','date','amount','desc','to','cat','receiptRef','entryTags','entrySavingsGoal'];
  const draftAvailable=()=>getLocal('entry-draft');
- function resetDraft(){putLocal('entry-draft',null);resumeDraft.hidden=true}
+ // A blank editor or a delayed save must not clear a newer draft in another tab.
+ let editorDraft=null;
+ function resetDraft(){putLocal('entry-draft',null);editorDraft=null;resumeDraft.hidden=true}
+ function clearEditorDraft(){
+  if(editorDraft&&editorDraft===JSON.stringify(draftAvailable()))resetDraft();
+ }
+ window.addEventListener('storage',event=>{
+  if(event.key===scopedKey('entry-draft'))resumeDraft.hidden=!draftAvailable();
+ });
  function clearMatchingDraft(entry){
   const draft=draftAvailable();
   if(!draft||manualDescription(draft.kind,draft.cat?.trim(),draft.desc)!==entry.description||draft.acct!==entry.account||draft.date!==entry.date||
    (entry.to&&draft.to!==entry.to)||draft.kind!==(entry.to?'Transfer':entry.amount>0?'Income':'Expense'))return false;
-  try{if(cents(draft.amount)!==Math.abs(entry.amount))return false}catch{return false}
+  if((draft.receiptRef||'').trim()!==(entry.reference||'')||
+    (entry.to&&(draft.entrySavingsGoal||'')!==(entry.savingsGoalId||'')))return false;
+  const tags=[...new Set((draft.entryTags||'').split(',').map(tag=>tag.trim()).filter(Boolean))].slice(0,8).map(tag=>tag.slice(0,30));
+  if(JSON.stringify(tags)!==JSON.stringify(entry.tags||[]))return false;
+  try{
+   if(cents(draft.amount)!==Math.abs(entry.amount))return false;
+   const parts=draft.kind==='Expense'&&draft.parts||[];
+   if(parts.length!==(entry.splits?.length||0)||parts.some(([category,amount],i)=>
+    category.trim()!==entry.splits[i].category||cents(amount)!==entry.splits[i].amount))return false;
+   if(!parts.length&&(draft.cat?.trim()||'Other')!==entry.category)return false;
+  }catch{return false}
   resetDraft();
   return true;
  }
  function saveDraft(){
   if(mode!=='entry'||editId||!entryEditor.open)return;
   const values=Object.fromEntries(draftIds.filter(id=>get(id)).map(id=>[id,get(id).value]));
-  if(get('splitToggle')?.checked)values.parts=[...get('splitParts').children].map(part=>
+  values.categoryPicked=get('cat').dataset.picked==='true';
+  if(values.kind==='Expense'&&get('splitToggle')?.checked)values.parts=[...get('splitParts').children].map(part=>
    [part.querySelector('.split-category').value,part.querySelector('.split-amount').value]);
-  if(!values.amount&&!values.desc&&!values.receiptRef&&!values.entryTags)return resetDraft();
+  if(!values.amount&&!values.desc&&!values.receiptRef&&!values.entryTags&&!values.parts?.some(([cat,amount])=>cat||amount))return clearEditorDraft();
   putLocal('entry-draft',values);
+  editorDraft=JSON.stringify(values);
   resumeDraft.hidden=false;
  }
  entryEditor.addEventListener('input',saveDraft);
  entryEditor.addEventListener('change',saveDraft);
  resumeDraft.onclick=()=>{
   const values=draftAvailable();
-  if(!values||!db.accounts.some(account=>account.id===values.acct&&!account.archived))return resetDraft();
+  if(!values)return resetDraft();
   openForm('entry');
+  if(mode!=='entry')return;
+  editorDraft=JSON.stringify(values);
+  if(typeof values.receiptRef==='string'&&!get('receiptRef'))receiptFields(values.receiptRef);
   for(const id of draftIds){
    const field=get(id);
    if(!field||typeof values[id]!=='string'||field.options&&![...field.options].some(option=>option.value===values[id]))continue;
    field.value=values[id];
   }
+  if(get('acct').value!==values.acct){
+   get('acct').value='';
+   get('acct').required=true;
+   get('error').textContent='The saved account is unavailable. Choose an active account.';
+  }
+  // Preserve the saved category before the type change runs merchant suggestions.
+  if(values.cat&&values.categoryPicked!==false)get('cat').dispatchEvent(new Event('input'));
   get('kind').dispatchEvent(new Event('change'));
   window.saldoTracking?.refreshCategory(get('cat'));
   window.saldoTransactionTools?.restoreDraftParts(values.parts);
   offerDraftDiscard();
  };
  function offerDraftDiscard(){
-  if(get('discardEntryDraft')||editId||mode!=='entry'||!draftAvailable())return;
+  if(get('discardEntryDraft')||editId||mode!=='entry'||!editorDraft)return;
   const button=document.createElement('button');
   button.type='button';
   button.className='light';
   button.id='discardEntryDraft';
   button.textContent='Discard saved draft';
-  button.onclick=()=>{resetDraft();entryEditor.close()};
+  button.onclick=()=>{clearEditorDraft();entryEditor.close()};
   get('fields').append(button);
  }
  entryEditor.addEventListener('input',offerDraftDiscard);
  get('entries').addEventListener('click',event=>{selectedInline=Boolean(event.target.closest('[data-edit]'))},true);
- window.saldoEnhancements={merchant,clearDraft:resetDraft,clearMatchingDraft,showEditor(kind,dialog){
+ window.saldoEnhancements={merchant,clearDraft:clearEditorDraft,clearMatchingDraft,showEditor(kind,dialog){
+  editorDraft=null;
   const inline=selectedInline&&kind==='entry'&&matchMedia('(min-width: 1080px)').matches;
   selectedInline=false;
+  // An open, non-modal desktop editor cannot be promoted with showModal().
+  if(dialog.open&&!inline)dialog.close();
   dialog.classList.toggle('inline-editor',inline);
   (inline?get('activityEditor'):document.body).append(dialog);
   if(inline)dialog.show();
@@ -540,5 +575,27 @@
  const before=render;
  render=()=>{before();renderEnhancements()};
  window.addEventListener('hashchange',renderEnhancements);
- renderEnhancements();
+ // A phone may suspend this page overnight. Refresh the day without replacing a draft.
+ let currentDay=today(),midnightTimer;
+ function scheduleDayChange(){
+  clearTimeout(midnightTimer);
+  const next=Date.parse(dateShift(currentDay,1)+'T00:00:00+08:00');
+  midnightTimer=setTimeout(refreshDay,Math.max(1000,next-Date.now()+100));
+ }
+ function refreshDay(){
+  const stamp=today();
+  if(stamp!==currentDay){
+   if(get('month').value===currentDay.slice(0,7))get('month').value=stamp.slice(0,7);
+   currentDay=stamp;
+   updateToday(stamp);
+   render();
+  }
+  scheduleDayChange();
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDay()});
+ window.addEventListener('pageshow',refreshDay);
+ updateToday(currentDay);
+ scheduleDayChange();
+ if(savedFilters?.values)render();
+ else renderEnhancements();
 })();

@@ -108,6 +108,7 @@
    if(list.children.length<=2)return;
    item.remove();
    refreshSplitParts();
+   list.dispatchEvent(new Event('change',{bubbles:true}));
    $('splitAdd').focus();
   };
   list.append(item);
@@ -120,7 +121,10 @@
   const expanded=!editor.hidden&&toggle.checked;
   $('splitEditor').hidden=!expanded;
   const list=$('splitParts');
-  for(const field of list.querySelectorAll('input'))field.required=expanded;
+  for(const field of list.querySelectorAll('input')){
+   field.required=expanded;
+   field.disabled=!expanded;
+  }
   for(const button of list.querySelectorAll('button'))button.disabled=list.children.length<=2;
   $('splitAdd').disabled=list.children.length>=20;
  }
@@ -141,6 +145,7 @@
   $('splitAdd').onclick=()=>{
    addSplitPart();
    refreshSplitParts();
+   $('splitParts').dispatchEvent(new Event('change',{bubbles:true}));
    $('splitParts').lastElementChild.querySelector('input').focus();
   };
   $('kind').addEventListener('change',refreshSplitParts);

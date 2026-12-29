@@ -112,6 +112,7 @@
   let suggestionText;
   category.addEventListener('input',()=>{
    changedByUser=true;
+   category.dataset.picked='true';
    if(suggestionText)suggestionText.textContent='';
   });
   const suggest=buildSuggester(db);
@@ -228,8 +229,8 @@
   $('amount').value=draft.amount;
   $('date').value=draft.date||'';
   $('desc').value=draft.description;
-  $('desc').dispatchEvent(new Event('input'));
   receiptFields(draft.reference);
+  $('desc').dispatchEvent(new Event('input',{bubbles:true}));
   $('fields').insertAdjacentHTML('afterbegin',hint('Confirm the account, date, amount and transaction type before saving.'));
  };
 
