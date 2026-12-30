@@ -11,7 +11,15 @@
  document.body.append(panel);
  let busy=false,lastIssue='',retryTimer;
  function pending(){
-  try{return Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>JSON.parse(localStorage.getItem(k))).filter(item=>item?.entry?.id).sort((a,b)=>a.at-b.at)}
+  try{return Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>{
+   try{
+    const item=JSON.parse(localStorage.getItem(k)),entry=item?.entry;
+    if(entry?.id&&prefix+entry.id===k&&Number.isSafeInteger(entry.amount)&&entry.amount&&
+     typeof entry.description==='string'&&typeof entry.category==='string'&&typeof entry.account==='string'&&
+     /^\d{4}-\d{2}-\d{2}$/.test(entry.date)&&new Date(entry.date).toISOString().slice(0,10)===entry.date)return item;
+   }catch{}
+   return {unreadable:true,issue:'An entry on this device is unreadable. It has been kept aside without affecting other entries.'};
+  }).sort((a,b)=>(a.at||0)-(b.at||0))}
   catch{return []}
  }
  function status(state){
@@ -49,15 +57,28 @@
  }
  function draw(){
   const list=$('queueList');list.replaceChildren();
-  for(const {entry,issue} of pending()){
+  for(const {entry,issue,unreadable,duplicateVersion} of pending()){
    const div=document.createElement('div');
+   if(unreadable){div.textContent=issue;list.append(div);continue}
    div.innerHTML=row(entry.description,entry.date+' · '+(db.accounts.find(a=>a.id===entry.account)?.name||'Unavailable account'),money(entry.amount));
    if(issue){const p=document.createElement('p');p.textContent=issue;div.append(p)}
+   if(duplicateVersion){
+    const reviewed=db.entries.filter(e=>matchesNewEntry(entry,e));
+    const separate=document.createElement('button');
+    separate.textContent='Save separately';separate.disabled=busy||!navigator.onLine;
+    separate.onclick=()=>{
+     if(separate.textContent==='Save separately'){separate.textContent='Confirm separate payment';return}
+     flush(false,{id:entry.id,entry,reviewed,version:duplicateVersion});
+    };
+    div.append(separate);
+   }
    const remove=document.createElement('button');remove.className='light';remove.textContent='Remove from queue';remove.disabled=busy;
    remove.onclick=()=>{
     if(remove.textContent==='Remove from queue'){remove.textContent='Confirm removal';return}
     if(busy)return;
-    localStorage.removeItem(prefix+entry.id);lastIssue='';report();
+    localStorage.removeItem(prefix+entry.id);lastIssue='';
+    if(!pending().length&&$('saldoSaveMessage').textContent.startsWith('Saved on this device'))$('saldoSaveMessage').textContent='Removed from this device.';
+    report();
    };
    div.append(remove);list.append(div);
   }
@@ -66,22 +87,32 @@
  }
  button.onclick=()=>{draw();panel.showModal()};
  $('retryQueue').onclick=()=>flush(true);
- async function flush(force=false){
+ async function flush(force=false,confirmed=null){
   if(busy||!navigator.onLine||!pending().length||window.saldoSyncRecovery?.pending()){report();schedule();return}
   if(document.querySelector('dialog[open]')&&!panel.open){schedule();return}
   busy=true;lastIssue='';report();
   try{
    await withLedgerLock(async()=>{
     for(const item of pending()){
-     if(item.issue&&!force){lastIssue='Review queued entries. ';continue}
+     if(item.unreadable){lastIssue='Review queued entries. ';continue}
+     if(confirmed&&item.entry.id!==confirmed.id)continue;
+     if(item.issue&&!force&&!confirmed){lastIssue='Review queued entries. ';continue}
      const {entry}=item,key=prefix+entry.id;
      const snapshot=await accountRequest();
      if(snapshot.owner!==owner)throw Error('Sign in to the original account.');
      const current=read(snapshot.data),existing=current.entries.find(e=>e.id===entry.id);
-     if(!localStorage.getItem(key))continue;
-     const issue=existing?(sameLedgerValue(existing,entry)?null:'A saved entry with the same ID changed. Check Activity before removing this copy.'):additionProblem({entries:[]},current,entry);
+     const stored=localStorage.getItem(key);
+     if(!stored||!sameLedgerValue(JSON.parse(stored),item))continue;
+     const unavailable=accountProblem(current,entry);
+     const matches=existing||unavailable?[]:current.entries.filter(e=>matchesNewEntry(entry,e));
+     const duplicate=matches.length>0;
+     // An unrelated queued payment can change the ledger version during the same sync.
+     const approved=confirmed&&confirmed.version===item.duplicateVersion&&sameLedgerValue(confirmed.entry,entry)&&
+      sameLedgerValue(confirmed.reviewed,matches);
+     const issue=existing?(sameLedgerValue(existing,entry)?'':'A saved entry with the same ID changed. Check Activity before removing this copy.'):
+      unavailable||(duplicate&&!approved?(confirmed?'Matching transactions changed. Check Activity before confirming again.':'A similar transaction exists in Activity. Save separately only if this is a different payment.'):'');
      if(issue){
-      localStorage.setItem(key,JSON.stringify({...item,issue}));
+      localStorage.setItem(key,JSON.stringify({...item,issue,duplicateVersion:duplicate?snapshot.version:undefined}));
       lastIssue='Check queued entries. ';acceptInboxSnapshot(snapshot);continue;
      }
      if(!existing){

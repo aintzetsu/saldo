@@ -277,13 +277,9 @@
   }
   const ids=new Set(db.accounts.filter(account=>!account.archived&&config.accountIds.includes(account.id)).map(account=>account.id));
   if(!ids.size){get('safeSpendRows').innerHTML=hint('Choose at least one active account.')+dueMarkup;return}
-  let available=db.accounts.filter(account=>ids.has(account.id)).reduce((total,account)=>total+account.opening,0);
-  let scheduled=0;
-  for(const entry of db.entries){
-   const net=(ids.has(entry.account)?entry.amount:0)-(ids.has(entry.to)?entry.amount:0);
-   if(entry.date<=now)available+=net;
-   else if(entry.date<=plan.date&&net<0)scheduled-=net;
-  }
+  const balances=window.saldoModel.postedBalances(db,now);
+  const available=[...ids].reduce((sum,id)=>sum+balances.get(id),0);
+  const scheduled=window.saldoModel.reservedOutflows(db.entries,ids,now,plan.date);
   const bills=due.filter(item=>ids.has(item.account)||!active.has(item.account)).reduce((total,item)=>total+item.amount,0);
   const estimate=available-scheduled-bills-config.buffer;
   const daysLeft=Math.max(1,Math.round((Date.parse(plan.date)-Date.parse(now))/day));

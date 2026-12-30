@@ -119,13 +119,14 @@
  notice.className='actions';notice.hidden=true;notice.innerHTML='<span role="status">Transaction deleted.</span><button class="light">Undo delete</button>';
  $('entries').before(notice);
  notice.querySelector('button').onclick=async e=>{
-  const record=lastDeleted;if(!record)return;
+  if(!lastDeleted)return;
+  const {record,knownMatches,index}=lastDeleted;
   e.currentTarget.disabled=true;
   try{
    await update(state=>{
-    if(state.entries.some(item=>item.id===record.id||matchesNewEntry(record,item)))throw Error('A matching transaction already exists.');
-    if(!state.accounts.some(a=>a.id===record.account))throw Error('The original account is missing.');
-    state.entries.unshift(record);
+    if(state.entries.some(item=>item.id===record.id||(!knownMatches.has(item.id)&&matchesNewEntry(record,item))))throw Error('A new matching transaction appeared. Check Activity before restoring.');
+    if(!state.accounts.some(a=>a.id===record.account)||record.to&&!state.accounts.some(a=>a.id===record.to))throw Error('The original account is missing.');
+    state.entries.splice(Math.min(index,state.entries.length),0,record);
     if(record.key)state.ignored=state.ignored.filter(k=>k!==record.key);
     window.saldoTransactionTools.validateEntries(state.entries);
    });
@@ -161,12 +162,14 @@
    if(del.textContent==='Delete'){del.textContent='Confirm delete';warning.textContent='Remove this transaction from the ledger?';return}
    del.disabled=true;
    try{
+    const index=db.entries.findIndex(e=>e.id===id);
+    const knownMatches=new Set(db.entries.filter(e=>matchesNewEntry(record,e)).map(e=>e.id));
     await update(state=>{
      if(protectedRow||version!==window.saldoAccount.version)throw Error('Reopen this transaction to check the latest version.');
      state.entries=state.entries.filter(e=>e.id!==id);
      if(record.key)state.ignored.push(record.key);
     });
-    lastDeleted=record;notice.hidden=false;notice.querySelector('span').textContent='Transaction deleted.';actions.close();
+    lastDeleted={record,knownMatches,index};notice.hidden=false;notice.querySelector('span').textContent='Transaction deleted.';actions.close();
    }catch(error){warning.textContent=error.message;del.disabled=false}
   };
   actions.showModal();
@@ -192,7 +195,7 @@
  const baseActivity=renderActivity;
  renderActivity=()=>{
   baseActivity();
-  if(lastDeleted&&db.entries.some(e=>e.id===lastDeleted.id)){lastDeleted=null;notice.hidden=true}
+  if(lastDeleted&&db.entries.some(e=>e.id===lastDeleted.record.id)){lastDeleted=null;notice.hidden=true}
   for(const b of rows.querySelectorAll('[data-edit]')){
    const more=document.createElement('button');
    more.className='light row-more';more.type='button';more.dataset.actions=b.dataset.edit;

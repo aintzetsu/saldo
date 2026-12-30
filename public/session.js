@@ -132,10 +132,15 @@ function freshManualEntry(before,next){
   previous.some(item=>item.id===entry.id)||!sameLedgerValue(previous,remaining))return null;
  return {entry,quick,previousQuick};
 }
-function additionProblem(before,latest,entry){
+function accountProblem(latest,entry){
  const available=id=>latest.accounts.some(account=>account.id===id&&!account.archived);
  if(!available(entry.account)||(entry.to&&!available(entry.to)))return 'This account is no longer active. Reopen the editor and choose an active account.';
  if(entry.savingsGoalId&&!latest.savingsGoals?.some(goal=>goal.id===entry.savingsGoalId))return 'The savings goal changed. Reopen the editor and choose a goal.';
+ return '';
+}
+function additionProblem(before,latest,entry){
+ const problem=accountProblem(latest,entry);
+ if(problem)return problem;
  const old=new Map(before.entries.filter(item=>item.id).map(item=>[item.id,item]));
  const legacy=new Set(before.entries.filter(item=>!item.id).map(item=>JSON.stringify(item)));
  const matching=latest.entries.some(other=>{

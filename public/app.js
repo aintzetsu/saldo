@@ -132,7 +132,7 @@ function renderActivity(){
   const newGroup=date!==previousDate;
   previousDate=date;
   const timestamp=Date.parse(date+'T00:00:00Z');
-  const dateLabel=date===currentDate?'Today':Number.isNaN(timestamp)?date:activityDate.format(timestamp);
+  const dateLabel=date===currentDate?'Today':Number.isNaN(timestamp)?date:(date>currentDate?'Scheduled · ':'')+activityDate.format(timestamp);
   const dayHeading=newGroup?'<h3 class="transaction-date"><time datetime="'+escapeText(date)+'">'+escapeText(dateLabel)+'</time></h3>':'';
   const tags=(entry.tags||[]).join(' · ');
   const title=window.saldoEnhancements?.merchant(entry.description)||entry.description;
@@ -143,10 +143,11 @@ function renderActivity(){
 
 function summarizeMonth(entries,month){
  let income=0,spent=0;
+ const cutoff=today();
  const categories=new Map();
  const entriesById=new Map(entries.map(entry=>[entry.id,entry]));
  for(const entry of entries){
-  if(!entry.date.startsWith(month))continue;
+  if(entry.date>cutoff||!entry.date.startsWith(month))continue;
   if(transactionType(entry)==='income')income+=entry.amount;
   for(const [category,change] of spendingChanges(entry,entriesById)){
    spent+=change;
@@ -197,8 +198,10 @@ function renderTrend(entries,month){
   return {date,key:date.toISOString().slice(0,7),amount:0};
  });
  const byMonth=new Map(periods.map(period=>[period.key,period]));
+ const cutoff=today();
  const entriesById=new Map(entries.map(entry=>[entry.id,entry]));
  for(const entry of entries){
+  if(entry.date>cutoff)continue;
   const period=byMonth.get(entry.date.slice(0,7));
   if(period)for(const [,change] of spendingChanges(entry,entriesById))period.amount+=change;
  }
@@ -325,11 +328,7 @@ balancePanel.addEventListener('touchend',event=>{
 },{passive:true});
 window.addEventListener('hashchange',renderBalances);
 function renderBalances(){
- const balances=new Map(db.accounts.map(a=>[a.id,a.opening]));
- for(const entry of db.entries){
-  if(balances.has(entry.account))balances.set(entry.account,balances.get(entry.account)+entry.amount);
-  if(balances.has(entry.to))balances.set(entry.to,balances.get(entry.to)-entry.amount);
- }
+ const balances=window.saldoModel.postedBalances(db,today());
  displayBalance(balances);
  return balances;
 }

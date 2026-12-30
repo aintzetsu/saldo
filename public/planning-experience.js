@@ -181,8 +181,9 @@
  }
 
  function renderGoals() {
+  const cutoff=today();
   $('planningGoals').innerHTML = (db.savingsGoals || []).map(goal => {
-   const linked=db.entries.reduce((total,entry)=>total+(entry.savingsGoalId===goal.id&&entry.to&&entry.amount<0?-entry.amount:0),0);
+   const linked=db.entries.reduce((total,entry)=>total+(entry.date<=cutoff&&entry.savingsGoalId===goal.id&&entry.to&&entry.amount<0?-entry.amount:0),0);
    const saved=goal.saved+linked;
    return '<div class="planning-meter" aria-label="' + escapeText(goal.name) + '">' +
    editableRow(goal.name,money(saved)+' saved'+(linked?' · '+money(linked)+' from linked transfers':'')+(goal.due ? ' · Target date '+showDate(goal.due) : ''),

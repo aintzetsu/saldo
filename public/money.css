@@ -14,6 +14,8 @@
 #ledgerSyncStatus[data-state=synced]::before {background:#26a682}
 #ledgerSyncStatus[data-state=failed]::before {background:#dc564b}
 #overview #queueReview {margin-top:8px}
+#queueList>div {margin-block:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
+#queueList button {margin:4px 6px 4px 0}
 #overview .account-record[data-wallet],#overview .balance[data-wallet] {--wallet:#176b65;--wallet-hi:#58d4ae}
 #overview [data-wallet="gcash"]:is(.balance,.account-record) {--wallet:#123999;--wallet-hi:#54bdff}
 #overview [data-wallet="mari"]:is(.balance,.account-record) {--wallet:#79260c;--wallet-hi:#ffb150}

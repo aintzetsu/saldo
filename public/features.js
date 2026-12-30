@@ -6,7 +6,7 @@ function week(date){
  return [iso(d),iso(new Date(+d+6*day))];
 }
 function balance(state,id){
- return state.entries.reduce((sum,e)=>sum+(e.account===id?e.amount:0)-(e.to===id?e.amount:0),state.accounts.find(a=>a.id===id).opening);
+ return window.saldoModel.postedBalances(state,today()).get(id);
 }
 function dueDates(s,month){
  const [y,m]=month.split('-').map(Number),last=new Date(Date.UTC(y,m,0)).getUTCDate(),dates=[];
@@ -51,9 +51,10 @@ function resolvePair(state,key,action){
 }
 function weekly(state,date){
  const [start,end]=week(date),cats=new Map();let spent=0;
+ const cutoff=today();
  const entriesById=new Map(state.entries.map(entry=>[entry.id,entry]));
  for(const entry of state.entries){
-  if(entry.date<start||entry.date>end)continue;
+  if(entry.date<start||entry.date>end||entry.date>cutoff)continue;
   for(const [category,change] of spendingChanges(entry,entriesById)){
    spent+=change;
    cats.set(category,(cats.get(category)||0)+change);

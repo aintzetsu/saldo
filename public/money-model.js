@@ -21,6 +21,28 @@ export function wallet(name){
  return /g[\s-]?cash/i.test(name)?'gcash':/mari\s*bank|seabank/i.test(name)?'mari':/union\s*bank|\bubp\b/i.test(name)?'union':/maya/i.test(name)?'maya':/\bbpi\b/i.test(name)?'bpi':'other';
 }
 const day=86400000;
+// Future posts stay visible in Activity and forecasts, never in actual balances.
+export function postedBalances(state,through){
+ const balances=new Map(state.accounts.map(a=>[a.id,a.opening]));
+ for(const entry of state.entries){
+  if(entry.date>through)continue;
+  if(balances.has(entry.account))balances.set(entry.account,balances.get(entry.account)+entry.amount);
+  if(balances.has(entry.to))balances.set(entry.to,balances.get(entry.to)-entry.amount);
+ }
+ return balances;
+}
+export function reservedOutflows(entries,ids,now,through){
+ const byId=new Map(entries.map(e=>[e.id,e]));
+ let reserved=0;
+ for(const e of entries){
+  if(e.date<=now||e.date>through||e.amount>=0||!ids.has(e.account)||ids.has(e.to))continue;
+  const other=e.link&&byId.get(e.link);
+  if(other&&other.link===e.id&&other.amount===-e.amount&&ids.has(other.account)&&
+   other.date>now&&other.date<=through)continue;
+  reserved-=e.amount;
+ }
+ return reserved;
+}
 export const shift=(date,n)=>new Date(Date.parse(date)+n*day).toISOString().slice(0,10);
 export function monthAt(month,n){
  const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7);
@@ -85,7 +107,7 @@ export function analyze(state,now,merchant,changes){
   const avg=weekly.reduce((s,n)=>s+n,0)/4;
   const steady=Math.max(0,1-weekly.reduce((s,n)=>s+Math.abs(n-avg),0)/(4*avg));
   const retained=Math.max(0,Math.min(1,(income-spent)/income));
-  const budget=state.budget>0?state.budget:income*7/30;
+  const budget=state.budget??income*7/30;
   const within=weekly.filter(n=>n<=budget).length;
   health={score:Math.round(40*Math.min(1,retained/.2)+35*within/4+25*steady),retained,within,steady};
  }

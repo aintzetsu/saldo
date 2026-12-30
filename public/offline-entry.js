@@ -1,6 +1,7 @@
 'use strict';
 const get=id=>document.getElementById(id),form=document.querySelector('form');
-let profile;
+let profile,dirty=false;
+form.addEventListener('input',()=>{dirty=true});
 try{profile=JSON.parse(localStorage.getItem('saldo-offline-accounts'))}catch{}
 if(profile?.expires>Date.now()&&profile.accounts?.length){
  form.hidden=false;
@@ -16,9 +17,10 @@ if(profile?.expires>Date.now()&&profile.accounts?.length){
    const current=JSON.parse(localStorage.getItem('saldo-offline-accounts'));
    if(current?.owner!==profile.owner||current.expires<=Date.now())throw Error();
    localStorage.setItem('saldo-outbox-'+profile.owner+'-'+entry.id,JSON.stringify({entry,at:Date.now()}));
-   get('amount').value=get('description').value='';get('notice').textContent='Queued on this device. Balances update after sync.';
+   get('amount').value=get('description').value='';dirty=false;
+   get('notice').textContent='Queued on this device. Balances update after sync.';
   }catch{get('notice').textContent='Could not save on this device. Reconnect to Saldo.'}
  };
 }
-get('retry').onclick=()=>location.replace('/');
-window.addEventListener('online',()=>{if(!get('amount').value&&!get('description').value&&!get('category').value)location.replace('/');else get('notice').textContent='Online again. Finish this entry, then choose Reconnect.'});
+get('retry').onclick=()=>{if(!dirty||confirm('Leave without saving this entry?'))location.replace('/')};
+window.addEventListener('online',()=>{if(!dirty)location.replace('/');else get('notice').textContent='Online again. Finish this entry, then choose Reconnect.'});

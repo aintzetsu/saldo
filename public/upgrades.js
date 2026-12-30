@@ -52,7 +52,20 @@ function mergeBackup(target,source){
   const ids=new Set(target[field].map(x=>x.id));
   const renewals=field==='entries'?new Set(target.entries.filter(entry=>entry.subscriptionId).map(entry=>JSON.stringify([entry.subscriptionId,entry.renewalDate]))):null;
   const added=(source[field]||[]).filter(entry=>!ids.has(entry.id)&&(!renewals||!entry.subscriptionId||!renewals.has(JSON.stringify([entry.subscriptionId,entry.renewalDate]))));
-  target[field].push(...added);counts.push(added.length);
+  if(field==='entries'){
+   // A newer edit may have unlinked one side of a backed-up transfer.
+   const combined=new Map([...target.entries,...added].map(e=>[e.id,e]));
+   for(const entry of added){
+    const other=entry.link&&combined.get(entry.link);
+    if(entry.link&&(!other||other.link!==entry.id||other.amount!==-entry.amount||other.account===entry.account)){
+     const restored={...entry};
+     delete restored.link;
+     if(restored.category==='Transfer')restored.category='Other';
+     target.entries.push(restored);
+    }else target.entries.push(entry);
+   }
+  }else target[field].push(...added);
+  counts.push(added.length);
  }
  target.checks={...source.checks,...target.checks};target.budget??=source.budget;
  for(const key of ['ignored','dismissed'])target[key]=[...new Set([...target[key],...(source[key]||[])])];

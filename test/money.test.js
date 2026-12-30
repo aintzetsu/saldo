@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {analyze,brand,wallet,monthAt,shift} from '../public/money-model.js';
+import {analyze,brand,wallet,monthAt,shift,postedBalances,reservedOutflows} from '../public/money-model.js';
 import {captureInbox,publicInboxLedger} from '../lib/inbox.js';
 import {checkpoint,loadPoints} from '../lib/restore-points.js';
 
@@ -62,6 +62,45 @@ test('calendar, recurring pattern, spike, rising costs and health use posted dat
  assert.equal(result.repeats[0].next,'2026-05-06');assert.equal(result.alerts.length,1);
  assert.equal(result.rising[0].end,14000);assert.ok(result.health.score>=0&&result.health.score<=100);
  assert.equal(monthAt('2026-12',1),'2027-01');
+});
+test('balances post only on the scheduled Manila date across year-end',()=>{
+ const s=ledger();
+ for(const account of s.accounts)account.opening=100000;
+ const now='2026-12-31',next=shift(now,1);
+ s.entries=[
+  {account:'wallet',date:now,amount:-1000},
+  {account:'wallet',date:next,amount:-700,to:'bank'},
+  {account:'wallet',date:next,amount:-5000},
+  {account:'bank',date:next,amount:15000}
+ ];
+ assert.deepEqual(Object.fromEntries(postedBalances(s,now)),{wallet:99000,bank:100000});
+ assert.deepEqual(Object.fromEntries(postedBalances(s,next)),{wallet:93300,bank:115700});
+});
+test('safe spending reserves bills and only transfers leaving the selected accounts by payday',()=>{
+ const now='2026-12-31',date=shift(now,1),payday=shift(now,6);
+ const entries=[
+  {id:'old',account:'wallet',date:now,amount:-1000},
+  {id:'manual',account:'wallet',date,amount:-700,to:'bank'},
+  {id:'sent',account:'wallet',date,amount:-2000,link:'received'},
+  {id:'received',account:'bank',date,amount:2000,link:'sent'},
+  {id:'bill',account:'wallet',date:payday,amount:-5000},
+  {id:'later',account:'wallet',date:shift(payday,1),amount:-4000},
+  {id:'salary',account:'bank',date,amount:15000}
+ ];
+ const reserve=(...ids)=>reservedOutflows(entries,new Set(ids),now,payday);
+ assert.equal(reserve('wallet','bank'),5000);
+ assert.equal(reserve('wallet'),7700);
+ assert.equal(reserve('bank'),0);
+ entries[3].date=shift(payday,1);
+ assert.equal(reserve('wallet','bank'),7000);
+ entries[3].date=date;delete entries[3].link;
+ assert.equal(reserve('wallet','bank'),7000);
+});
+test('a zero weekly limit is respected when calculating health',()=>{
+ const s=ledger(),now='2026-12-30';
+ s.budget=0;
+ s.entries=[{account:'bank',date:now,amount:100000},...[0,7,14,27].map(n=>({account:'wallet',date:shift(now,-n),amount:-100}))];
+ assert.equal(analyze(s,now,()=>'',e=>[['Food',-e.amount]]).health.within,0);
 });
 test('private recovery snapshots rotate, retain deletions and exclude capture credentials',async()=>{
  const s=ledger();s.entries=[{id:'sample'}];

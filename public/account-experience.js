@@ -30,8 +30,8 @@
  let editing=null;
  let latestSave=null;
 
- function accountRecord(account,condensed,openAccount){
-  const id=escapeText(account.id), name=escapeText(account.name), amount=escapeText(money(balance(db,account.id)));
+ function accountRecord(account,condensed,openAccount,balances){
+  const id=escapeText(account.id), name=escapeText(account.name), amount=escapeText(money(balances.get(account.id)));
   const archived=account.archived===true;
   const type=escapeText(account.type)+(archived?' · Archived':'');
   const accountType=account.type==='Bank'?'bank':account.type==='E-wallet'?'wallet':account.type==='Cash'?'cash':'other';
@@ -58,7 +58,8 @@
   const active=activeAccounts();
   const archived=db.accounts.filter(account=>account.archived===true);
   const onAccounts=$('overview').dataset.currentView==='accounts', condensed=!onAccounts;
-  const rows=accounts=>accounts.map(account=>accountRecord(account,condensed,openAccount)).join('');
+  const balances=window.saldoModel.postedBalances(db,today());
+  const rows=accounts=>accounts.map(account=>accountRecord(account,condensed,openAccount,balances)).join('');
   $('accountList').innerHTML=(rows(active)||hint(archived.length
    ?'No active accounts. Restore an archived account or add one.'
    :'Add a bank account, e-wallet, or cash wallet.'))+
@@ -147,7 +148,7 @@
   let value=account.opening;
   return new Map(chronological.map(entry=>{
    value+=posting(entry,id);
-   return [entry.id,{value,delta:posting(entry,id),incoming:entry.to===id}];
+   return [entry.id,{value,date:entry.date,delta:posting(entry,id),incoming:entry.to===id}];
   }));
  }
 
@@ -156,7 +157,7 @@
   activityContext.hidden=!account;
   if(!account)return;
   activityContext.textContent=account.name+' · Current balance '+money(balance(db,id));
-  const balances=runningBalances(db,id);
+  const balances=runningBalances(db,id),cutoff=today();
   for(const button of $('entries').querySelectorAll('[data-edit]')){
    const record=balances.get(button.dataset.edit);
    const line=button.closest('.transaction');
@@ -169,7 +170,7 @@
     const source=db.accounts.find(item=>item.id===transaction?.account);
     if(detail&&source)detail.textContent='From '+source.name;
    }
-   const running=make('span',{className:'running-balance',textContent:'Running balance '+money(record.value)});
+   const running=make('span',{className:'running-balance',textContent:(record.date>cutoff?'Projected balance ':'Running balance ')+money(record.value)});
    detail?.append(running);
   }
  }

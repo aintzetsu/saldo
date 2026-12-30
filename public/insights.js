@@ -79,7 +79,7 @@
   if(!h)return hint('Add at least four weeks of activity with income and spending to see a score.');
   return '<div class="health-ring" style="--score:'+h.score+'%"><strong>'+h.score+'<small> / 100</small></strong></div><h4>Money habits · last 30 days</h4>'+
    row('Income retained','40 points at 20% or more',Math.round(h.retained*100)+'%')+
-   row('Within weekly limit',db.budget>0?'35 points · Your weekly budget':'35 points · Based on 7 days of income',h.within+' of 4')+
+   row('Within weekly limit',db.budget!=null?'35 points · Your weekly budget':'35 points · Based on 7 days of income',h.within+' of 4')+
    row('Spending consistency','25 points · Variation over four weeks',Math.round(h.steady*100)+'%')+
    '<p class="card-note">A personal tracking score based only on logged transactions. Missing days count as zero spending. It has no effect on your credit.</p>';
  }
