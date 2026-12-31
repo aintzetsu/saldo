@@ -180,12 +180,19 @@
   const line=e.target.closest('.transaction');
   gesture=line&&e.touches.length===1?{line,start:e.touches[0]}:null;
  },{passive:true});
- rows.addEventListener('touchcancel',()=>{gesture=null});
+ rows.addEventListener('touchmove',e=>{
+  if(!gesture)return;
+  const {line,start}=gesture;
+  const x=e.touches[0].clientX-start.clientX,y=e.touches[0].clientY-start.clientY;
+  line.classList.toggle('swipe-ready',Math.abs(x)>54&&Math.abs(x)>Math.abs(y)*1.8);
+ },{passive:true});
+ rows.addEventListener('touchcancel',()=>{gesture?.line.classList.remove('swipe-ready');gesture=null});
  rows.addEventListener('touchend',e=>{
   if(!gesture)return;
-  const {line,start}=gesture;gesture=null;
+  const {line,start}=gesture;gesture=null;line.classList.remove('swipe-ready');
   const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
-  if(Math.abs(dx)>54&&Math.abs(dx)>Math.abs(dy)*1.8)rowActions(line.querySelector('[data-edit]').dataset.edit);
+  const edit=line.querySelector('[data-edit]');
+  if(edit&&Math.abs(dx)>54&&Math.abs(dx)>Math.abs(dy)*1.8)rowActions(edit.dataset.edit);
  },{passive:true});
  rows.addEventListener('click',e=>{
   const more=e.target.closest('[data-actions]');

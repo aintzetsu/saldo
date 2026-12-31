@@ -185,7 +185,8 @@ async function start(){
  try{
   window.saldoAccount=await accountRequest();
   window.saldoModel=await import('/money-model.js');
-  for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import','ledger-enhancements','sync-recovery','insights','personalize','outbox']){
+  window.saldoCompanion=await import('/companion-model.js');
+  for(const name of ['app','features','upgrades','account-experience','transaction-experience','planning-experience','tracking-experience','inbox-experience','gcash-import','ledger-enhancements','sync-recovery','insights','personalize','outbox','companion']){
    await loadLedgerScript(name);
   }
   showPage('ledger');

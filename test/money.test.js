@@ -30,6 +30,31 @@ test('trusted transfers link only once and in either order',async()=>{
   assert.equal(s.trackingInbox.items.filter(d=>d.status==='pending').length,0);
  }
 });
+test('trusted transfers split explicit fees exactly once in either order',async()=>{
+ for(const reverse of [true,false]){
+  const s=ledger();
+  const sent={text:'InstaPay transfer successful\nSent PHP 250.00\nTransfer fee: PHP 15.00\nDate: '+today+'\nRef No: 123456789123'};
+  if(reverse)await alert(s,1);
+  await alert(s,0,sent);
+  if(!reverse)await alert(s,1);
+  assert.equal(await alert(s,0,sent),'duplicate');
+  const fees=s.entries.filter(e=>e.feeFor);
+  assert.equal(fees.length,1);
+  assert.equal(fees[0].account,'wallet');
+  assert.equal(s.entries.reduce((sum,e)=>sum+e.amount,0),-1500);
+ }
+});
+test('distinct same-day transfers can have the same fee',async()=>{
+ const s=ledger();
+ for(const [ref,value] of [['111123456789',250],['222223456789',350]]){
+  const send='InstaPay transfer successful\nSent PHP '+value+'.00\nTransfer fee: PHP 15.00\nDate: '+today+'\nRef No: '+ref;
+  const receive='InstaPay transfer successful\nReceived PHP '+value+'.00\nDate: '+today+'\nRef No: '+ref;
+  assert.equal(await alert(s,0,{text:send}),'pending');
+  assert.equal(await alert(s,1,{text:receive}),'matched');
+ }
+ assert.equal(s.entries.filter(e=>e.feeFor).length,2);
+ assert.equal(s.entries.reduce((sum,e)=>sum+e.amount,0),-3000);
+});
 test('disabled, mismatched, untrusted or changed sources remain for review',async()=>{
  for(const mode of ['disabled','ref','date','sender','rotate','disabled-source','failed']){
   const s=ledger(mode!=='disabled');

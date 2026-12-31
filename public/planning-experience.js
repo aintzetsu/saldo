@@ -35,14 +35,14 @@
  }
 
  function dueItems(state, start, end) {
-  const recorded = new Set(state.entries.filter(entry => entry.subscriptionId && entry.renewalDate)
-   .map(entry => renewalKey(entry.subscriptionId,entry.renewalDate)));
+  const {keys:recorded}=window.saldoCompanion.renewalMatches(state,today(),dueDates);
   const months = monthSpan(start,end);
   const renewals = state.subs.flatMap(sub => months.flatMap(month => dueDates(sub,month))
    .map(date => ({id:sub.id,name:sub.name,account:sub.account,date,amount:sub.amount,renewal:true,
     paid:recorded.has(renewalKey(sub.id,date))})));
   return [...renewals,...(state.plannedBills || [])]
    .filter(item => item.date >= start && item.date <= end && !item.paid)
+   .concat(window.saldoCompanion.dueDebts(state,start,end))
    .sort((a,b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
  }
 
@@ -105,7 +105,7 @@
   const items = dueItems(db,start,addDays(start,30));
   const renderItem = item => item.renewal
    ? editableRow(item.name,showDate(item.date),money(item.amount),'Record renewal','record-renewal',renewalKey(item.id,item.date))
-   : row(item.name,showDate(item.date),money(item.amount));
+   : row(item.name,showDate(item.date)+(item.debt?(item.overdue?' · Overdue':' · Repayment'):''),money(item.amount));
   $('planningDue').innerHTML = items.slice(0,2).map(renderItem).join('') ||
    hint('No unpaid bills or renewals in the next 30 days.');
   const remaining = items.slice(2);
@@ -185,11 +185,13 @@
   $('planningGoals').innerHTML = (db.savingsGoals || []).map(goal => {
    const linked=db.entries.reduce((total,entry)=>total+(entry.date<=cutoff&&entry.savingsGoalId===goal.id&&entry.to&&entry.amount<0?-entry.amount:0),0);
    const saved=goal.saved+linked;
+   const pace=window.saldoCompanion.goalPace(db,goal,cutoff);
+   const projection=!pace.remaining?'Goal reached':pace.date?'Estimated '+showDate(pace.date)+' at '+money(pace.pace)+(goal.monthly?' per month':' saved in the last 30 days'):pace.pace?'More than 100 years at this pace':'Add a monthly contribution or link transfers to project a date.';
    return '<div class="planning-meter" aria-label="' + escapeText(goal.name) + '">' +
    editableRow(goal.name,money(saved)+' saved'+(linked?' · '+money(linked)+' from linked transfers':'')+(goal.due ? ' · Target date '+showDate(goal.due) : ''),
     money(goal.target),'Edit','edit-goal',goal.id) +
    '<progress max="' + goal.target + '" value="' + Math.min(saved,goal.target) + '" aria-label="' +
-   escapeText(goal.name+' savings progress') + '"></progress></div>';
+   escapeText(goal.name+' savings progress') + '"></progress><p class="card-note">'+escapeText(amountsHidden()?'Projection hidden':projection)+'</p></div>';
   }).join('') ||
    hint('Set a target for your next savings goal.');
  }
@@ -197,14 +199,13 @@
  function renderRenewals() {
   const month = $('calMonth').value || todayMonth();
   const names = new Map(db.accounts.map(account => [account.id,account.name]));
-  const paid = new Set(db.entries.filter(entry => entry.subscriptionId && entry.renewalDate)
-   .map(entry => renewalKey(entry.subscriptionId,entry.renewalDate)));
+  const {keys:paid,auto}=window.saldoCompanion.renewalMatches(db,today(),dueDates);
   const dues = db.subs.flatMap(sub => dueDates(sub,month).map(date => ({sub,date})))
    .sort((a,b) => a.date.localeCompare(b.date));
   const results = dues.map(({sub,date}) => {
    const key = renewalKey(sub.id,date);
    const detail = showDate(date)+' · '+(names.get(sub.account) || 'Missing account');
-   return paid.has(key) ? row(sub.name,detail+' · Recorded',money(sub.amount)) :
+   return paid.has(key) ? row(sub.name,detail+(auto.has(key)?' · Auto-matched':' · Recorded'),money(sub.amount)) :
     editableRow(sub.name,detail,money(sub.amount),'Record renewal','record-renewal',key);
   }).join('');
   $('calendar').innerHTML = (results || hint('No renewals scheduled for this month.')) + db.subs
@@ -310,6 +311,7 @@
   popup(goal ? 'Edit savings goal' : 'Add savings goal',label('Goal name',input('planGoalName','maxlength="80"')) +
    label('Target (PHP)',amountInput('planGoalTarget')) +
    label('Already saved (PHP)',amountInput('planGoalSaved','0')) +
+   label('Monthly contribution (optional, PHP)','<input id="goalMonthly" type="number" min=".01" step=".01" inputmode="decimal" placeholder="Use the last 30 days of linked transfers">') +
    label('Target date (optional)','<input type="date" id="planGoalDue">') + (goal ? removeInput : ''),state => {
     state.savingsGoals ??= [];
     if (goal && $('planRemove').checked) {
@@ -322,12 +324,14 @@
      throw Error('Enter a goal name, a positive target, and a valid amount saved.');
     }
     const record = {id:goal?.id || crypto.randomUUID(),name,target,saved,due};
+    if($('goalMonthly').value)record.monthly=cents($('goalMonthly').value);
     state.savingsGoals = state.savingsGoals.filter(item => item.id !== record.id);
     state.savingsGoals.push(record);
    });
   $('planGoalSaved').value = (goal?.saved || 0)/100;
   if (goal) {
    $('planGoalName').value = goal.name;
+   $('goalMonthly').value=goal.monthly?goal.monthly/100:'';
    $('planGoalTarget').value = goal.target/100;
    $('planGoalDue').value = goal.due || '';
   }
@@ -345,7 +349,7 @@
     if (!state.accounts.some(account => account.id === sub.account && !account.archived)) {
      throw Error('Edit this subscription to select an active payment account.');
     }
-    if (state.entries.some(entry => entry.subscriptionId === id && entry.renewalDate === date)) {
+    if (window.saldoCompanion.renewalMatches(state,today(),dueDates).keys.has(renewalKey(id,date))) {
      throw Error('This renewal has already been recorded.');
     }
     state.entries.unshift({id:crypto.randomUUID(),description:sub.name,date:today(),account:sub.account,
@@ -382,10 +386,11 @@
  function validatePlanningBackup(state) {
   const plan = state.paydayPlan;
   const linked = state.entries.filter(entry => entry.subscriptionId !== undefined || entry.renewalDate !== undefined);
-  return validList(state.categoryBudgets,item => Boolean(item) && goodMonth(item.month) &&
+  return validList(state.debts,window.saldoCompanion.validDebt,item=>item.id) &&
+   validList(state.categoryBudgets,item => Boolean(item) && goodMonth(item.month) &&
     goodText(item.category,60) && goodMoney(item.limit,1),budgetKey) &&
    validList(state.savingsGoals,item => Boolean(item) && goodId(item.id) &&
-    goodText(item.name,80) && goodMoney(item.target,1) && goodMoney(item.saved,0) &&
+    goodText(item.name,80) && goodMoney(item.target,1) && goodMoney(item.saved,0) && (item.monthly===undefined||goodMoney(item.monthly,1)) &&
     (item.due === '' || goodDate(item.due)),item => item.id) &&
    validList(state.plannedBills,item => Boolean(item) && goodId(item.id) &&
     goodText(item.name,80) && goodDate(item.date) && goodMoney(item.amount,1) &&
@@ -396,7 +401,7 @@
  }
 
  function mergePlanningBackup(target, source) {
-  for (const [field,key] of [['categoryBudgets',budgetKey],['savingsGoals',item => item.id],['plannedBills',item => item.id]]) {
+  for (const [field,key] of [['categoryBudgets',budgetKey],['savingsGoals',item => item.id],['plannedBills',item => item.id],['debts',item=>item.id]]) {
    if (!source[field]?.length) continue;
    target[field] ??= [];
    const existing = new Set(target[field].map(key));

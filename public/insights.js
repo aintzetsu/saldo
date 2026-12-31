@@ -42,12 +42,14 @@
   const first=month+'-01',count=+shift(monthAt(month,1)+'-01',-1).slice(-2);
   const days=Array.from({length:count},(_,i)=>shift(first,i));
   const max=Math.max(1,...days.map(d=>stats.days.get(d)||0));
+  const peak=days.find(d=>stats.days.get(d)===max);
   return monthHead()+'<div class="heat">'+['M','T','W','T','F','S','S'].map(d=>'<small>'+d+'</small>').join('')+
    '<i></i>'.repeat((new Date(first).getUTCDay()+6)%7)+days.map((d,i)=>{
     const n=stats.days.get(d)||0,level=n<0?'refund':Math.ceil(n/max*4);
     return '<button data-day="'+d+'" data-level="'+level+'" aria-label="'+d+' · '+html(money(n))+'" '+(d>today()?'disabled':'')+' '+(d===today()?'aria-current="date"':'')+'>'+(i+1)+'</button>';
    }).join('')+'</div><div class="heat-key"><span>Less</span><i></i><i></i><i></i><i></i><span>More</span><span>Blue · Net refund</span></div>'+
-   row('Net spending','Choose a day to see its transactions',money(stats.months.get(month)?.spent||0));
+   row('Net spending','Choose a day to see its transactions',money(stats.months.get(month)?.spent||0))+
+   (peak?row('Peak day',activityDate.format(new Date(peak+'T00:00:00Z')),money(max)):'');
  }
  function patterns(){
   const {alerts,repeats,rising}=stats;
@@ -64,15 +66,17 @@
   const top=[...m.categories].filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
   const days=[...stats.days].filter(([d,n])=>d.startsWith(month)&&n>0).sort((a,b)=>b[1]-a[1]);
   const slice=month===today().slice(0,7)?'Month to date':'Full month';
+  const elapsed=month===today().slice(0,7)?Number(today().slice(-2)):Number(shift(monthAt(month,1)+'-01',-1).slice(-2));
   const slides=[
    ['Net cash flow',money(m.income-m.spent),money(m.income)+' in · '+money(m.spent)+' net spending',slice],
    ['Top category',top[0]?.[0]||'No spending',top.length?money(top[0][1])+' in '+top[0][0]:'No positive categories',top.length+' spending categories'],
    ['Biggest spending day',days[0]?money(days[0][1]):'No spending',days[0]?activityDate.format(new Date(days[0][0]+'T00:00:00Z')):'No posted expenses',days.length+' days with net spending'],
-   ['Net spending',money(m.spent),previous?'Previous full month · '+money(previous.spent):'No previous month recorded',slice]
+   ['Net spending',money(m.spent),previous?'Previous full month · '+money(previous.spent):'No previous month recorded',slice],
+   ['Daily average',money(Math.round(m.spent/elapsed)),(elapsed-days.length)+' of '+elapsed+' days without positive net spending','Based on logged transactions']
   ];
   const [title,amount,detail,caption]=slides[page];
   return monthHead()+'<div class="story story-'+page+'" aria-live="polite"><div class="story-dots">'+slides.map((_,i)=>'<i class="'+(i<=page?'read':'')+'"></i>').join('')+'</div><small>'+html(caption)+'</small><h4>'+title+'</h4><strong>'+html(amount)+'</strong><p>'+html(detail)+'</p></div>'+
-   '<div class="month-step"><button class="light" data-page="-1" '+(!page?'disabled':'')+'>Back</button><span>'+(page+1)+' / 4</span><button data-page="1">'+(page===3?'Replay':'Next')+'</button></div>';
+   '<div class="month-step"><button class="light" data-page="-1" '+(!page?'disabled':'')+'>Back</button><span>'+(page+1)+' / '+slides.length+'</span><button data-page="1">'+(page===slides.length-1?'Replay':'Next')+'</button></div>';
  }
  function health(){
   const h=stats.health;
@@ -98,7 +102,7 @@
   const d=b.dataset;
   if(d.tab!==undefined){tab=+d.tab;page=0;draw()}
   if(d.month){month=monthAt(month,+d.month);page=0;draw()}
-  if(d.page){page=(page+4+Number(d.page))%4;draw()}
+  if(d.page){page=(page+5+Number(d.page))%5;draw()}
   if(d.day){
    sheet.close();
    $('clearActivity').click();
@@ -119,7 +123,7 @@
  body.addEventListener('touchend',e=>{
   if(!start||tab!==2||!body.querySelector('.story'))return;
   const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
-  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.6){page=Math.max(0,Math.min(3,page+(dx<0?1:-1)));draw()}
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.6){page=Math.max(0,Math.min(4,page+(dx<0?1:-1)));draw()}
  },{passive:true});
  const base=render;
  render=()=>{base();overview();if(sheet.open){stats=load();draw()}};

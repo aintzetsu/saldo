@@ -59,6 +59,7 @@
   const archived=db.accounts.filter(account=>account.archived===true);
   const onAccounts=$('overview').dataset.currentView==='accounts', condensed=!onAccounts;
   const balances=window.saldoModel.postedBalances(db,today());
+  const previous=new Map([...$('accountList').querySelectorAll('[data-account-activity]')].map(a=>[a.dataset.accountActivity,a.querySelector('b')?.textContent]));
   const rows=accounts=>accounts.map(account=>accountRecord(account,condensed,openAccount,balances)).join('');
   $('accountList').innerHTML=(rows(active)||hint(archived.length
    ?'No active accounts. Restore an archived account or add one.'
@@ -66,6 +67,12 @@
    (archived.length?'<details id="archivedAccounts"'+(archivedOpen?' open':'')+'><summary>Archived accounts ('+archived.length+')</summary>'+
     '<p class="empty">Archived balances are included in the combined balance.</p>'+rows(archived)+'</details>':'');
   $('accountList').classList.toggle('compact-account-list',condensed);
+  if(onAccounts&&!amountsHidden()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   for(const a of $('accountList').querySelectorAll('[data-account-activity]')){
+    const field=a.querySelector('b'),old=previous.get(a.dataset.accountActivity);
+    if(old&&old!==field.textContent)field.animate?.([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'});
+   }
+  }
   $('startLedger').hidden=onAccounts||active.length>0;
   $('startLedger').textContent=db.accounts.length?'Add account':'Add your first account';
   $('quick').hidden=$('newEntry').hidden=!active.length;

@@ -117,7 +117,7 @@
  }
 
  function row(item,pending,selectable=false){
-  const line=[showDate(item.date),accountName(item.accountId),showAmount(item.amount)].join(' · ');
+  const line=[showDate(item.date),accountName(item.accountId),showAmount(item.amount),item.fee?'Stated fee '+showAmount(item.fee):''].filter(Boolean).join(' · ');
   return '<div class="row inbox-item">'+
    (selectable?'<label class="check-control"><input type="checkbox" data-select-draft="'+escapeText(item.id)+'" aria-label="Select '+escapeText(item.description)+'"'+(selectedDrafts.has(item.id)?' checked':'')+'></label>':'')+
    '<span>'+escapeText(item.description||'Transaction alert')+'<em>'+escapeText(line)+'</em>'+
@@ -319,7 +319,7 @@
    (item.reason?'<p class="card-note">'+escapeText(item.reason)+'</p>':'')+
    (candidate?'<p class="card-note"><strong>Suggested match</strong> '+escapeText([candidate.description,accountName(candidate.account),showDate(candidate.date),showAmount(candidate.amount)].join(' · '))+'</p>':'')+
    '<label>Account'+select('inboxReviewAccount',accounts.map(account=>[account.id,account.name]))+'</label>'+
-   '<label>Description<input id="inboxReviewDescription" maxlength="140" required></label>'+
+   '<label>Description (optional)<input id="inboxReviewDescription" maxlength="140"></label>'+
    '<label>Date<input id="inboxReviewDate" type="date" required></label>'+
    '<label>Amount in PHP<input id="inboxReviewAmount" type="number" step=".01" inputmode="decimal" required></label>'+
    '<p class="card-note">Use a negative amount for money out and a positive amount for money in.</p>'+
@@ -386,7 +386,7 @@
    submitEditor('inboxReview',{
     id:item.id,decision,
     accountId:$('inboxReviewAccount').value,
-    description:$('inboxReviewDescription').value.trim(),
+    description:$('inboxReviewDescription').value.trim()||$('inboxReviewCategory').value.trim()||(amount<0?'Expense':'Income'),
     date:$('inboxReviewDate').value,
     amount,
     reference:$('inboxReviewReference').value.trim(),

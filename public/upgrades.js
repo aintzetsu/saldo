@@ -21,7 +21,15 @@ $('undoEdit').onclick=async()=>{
  catch(e){alert(e.message)}
 };
 function chooseFile(accept){
- return new Promise(resolve=>{const f=document.createElement('input');f.type='file';f.accept=accept;f.onchange=()=>resolve(f.files[0]);f.oncancel=()=>resolve(null);f.click()});
+ return new Promise(resolve=>{
+  const file=document.createElement('input');
+  file.type='file';file.accept=accept;file.hidden=true;
+  const finish=value=>{file.remove();resolve(value)};
+  file.onchange=()=>finish(file.files[0]);
+  file.oncancel=()=>finish(null);
+  document.body.append(file);
+  file.click();
+ });
 }
 function validateBackup(file){
  const reject=()=>{throw Error('Choose a valid Saldo ledger backup.')};
@@ -103,30 +111,33 @@ $('migrate').onclick=async()=>{
   popup('Preview ledger import',row('Accounts','New records',counts[0])+row('Transactions','New records',counts[1])+row('Subscriptions','New records',counts[2])+hint('Matching record IDs are skipped. Existing budget and balance checks take priority.'),state=>{mergeBackup(state,source)});
  }catch(e){$('toolStatus').textContent=e.message}
 };
-function receiptDraft(text){
- const lines=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
- const moneyPattern=/(?:PHP|₱|P)\s*([\d,]+\.\d{2})|\b([\d,]+\.\d{2})\b/i;
- const amounts=lines.filter(x=>!/fee|balance|reference/i.test(x));
- const total=amounts.find(x=>/total amount|amount sent|amount paid/i.test(x)&&moneyPattern.test(x))||amounts.find(x=>moneyPattern.test(x));
- const match=total?.match(moneyPattern);
- const ref=text.match(/(?:ref(?:erence)?\.?\s*(?:no\.?|number|#)?)[ :#\t]*\s*([0-9][0-9 -]{5,}[0-9])/i);
- const date=text.match(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+20\d{2}\b/i)?.[0]||text.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0];
- return {amount:(match?.[1]||match?.[2]||'').replaceAll(',',''),reference:ref?.[1]?.trim()||'',date:date&&Number.isFinite(Date.parse(date+' 12:00 UTC'))?new Date(date+' 12:00 UTC').toISOString().slice(0,10):'',description:text.match(/(?:paid to|sent to|merchant)[:\s]+([^\n]+)/i)?.[1]?.trim()||''};
-}
+
 $('receiptBtn').onclick=async()=>{
  if(needAccount())return;
- const file=await chooseFile('image/*');if(!file)return;
+ const file=await chooseFile('image/*');if(!file||$('receiptBtn').disabled)return;
  const btn=$('receiptBtn');btn.disabled=true;btn.textContent='Reading receipt…';
  let worker,parsed={},failure=false;
  try{
   if(file.size>20000000)throw Error('Image too large.');
   if(!window.Tesseract)await new Promise((ok,fail)=>{const s=document.createElement('script');s.src='/assets/ocr.js';s.onload=ok;s.onerror=fail;document.head.append(s)});
   worker=await Tesseract.createWorker('eng',1,{workerPath:'/assets/worker.min.js',corePath:'/assets',langPath:'/assets',workerBlobURL:false});
-  parsed=receiptDraft((await worker.recognize(file)).data.text);
- }catch{failure=true}finally{if(worker)await worker.terminate();btn.disabled=false;btn.textContent='Scan receipt'}
- openForm('entry');$('title').textContent='Review receipt';const gcash=db.accounts.find(a=>/gcash/i.test(a.name));if(gcash)$('acct').value=gcash.id;
- $('amount').value=parsed.amount||'';$('date').value=parsed.date||'';$('desc').value=parsed.description||'';
+  const text=(await worker.recognize(file)).data.text;
+  parsed=window.saldoCompanion.receiptInfo(text);
+  parsed.provider=window.saldoModel.wallet(text);
+ }catch{failure=true}finally{
+  if(worker)try{await worker.terminate()}catch{}
+  btn.disabled=false;btn.textContent='Scan receipt';
+ }
+ if(document.querySelector('dialog[open]')){
+  $('saldoSaveMessage').textContent='Scan the receipt again after you close the current editor.';
+  $('saldoSaveMessage').parentElement.hidden=false;
+  return;
+ }
+ openForm('entry');$('title').textContent='Review receipt';const accounts=db.accounts.filter(a=>!a.archived&&parsed.provider!=='other'&&window.saldoModel.wallet(a.name)===parsed.provider);
+ if(accounts.length===1)$('acct').value=accounts[0].id;
+ if(parsed.incoming)$('entryTypes').querySelector('[data-kind="Income"]').click();
+ $('amount').value=parsed.amount||'';$('date').value=parsed.date||today();$('desc').value=parsed.description||'';
  receiptFields(parsed.reference);
  $('desc').dispatchEvent(new Event('input',{bubbles:true}));
- $('fields').insertAdjacentHTML('afterbegin',hint(failure?'Could not read this image. Enter the details below or close to retry.':'Check the amount, date, recipient and transaction type before saving.'));
+ $('fields').insertAdjacentHTML('afterbegin',hint(failure?'Could not read this image. Enter the details below or close to retry.':'Check the account, amount and type before saving. '+(parsed.date?'':'No date found. Today is selected.')));
 };

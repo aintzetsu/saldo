@@ -151,6 +151,8 @@
    const clues=drafts.filter(d=>gap&&d.amount===gap&&(!d.date||d.date<=cutoff));
    if(clues.length)get('checkupResults').insertAdjacentHTML('beforeend',
     '<h4>Possible missing transaction</h4>'+clues.slice(0,3).map(d=>row(d.description,'This pending alert matches the balance difference. Review it in Activity Inbox.',money(d.amount))).join(''));
+   const pairs=window.saldoCompanion.gapPairs(drafts,gap,cutoff);
+   if(pairs.length)get('checkupResults').insertAdjacentHTML('beforeend','<h4>Two alerts could explain this gap</h4>'+pairs.map(([a,b])=>row(a.description+' + '+b.description,'Review both in Activity Inbox',money(gap))).join(''));
    const matches=[];
    for(const pair of candidates(db)){
     if(pair.dup||![pair.a.account,pair.b.account].includes(id))continue;
@@ -269,7 +271,7 @@
   const due=window.saldoPlanningTools.dueItems(db,now,plan.date);
   const active=new Set(db.accounts.filter(account=>!account.archived).map(account=>account.id));
   const dueMarkup=due.length?'<details class="payday-due"><summary>Due through payday ('+due.length+')</summary>'+(
-   due.map(item=>row(item.name,item.date+' · '+(active.has(item.account)?accountLabel(item.account):'Choose a payment account')+
+   due.map(item=>row(item.name,item.date+' · '+(item.debt?'Debt repayment':active.has(item.account)?accountLabel(item.account):'Choose a payment account')+
     (item.renewal?' · Subscription':''),money(item.amount))).join(''))+'</details>':'';
   if(!config?.accountIds?.length){
    get('safeSpendRows').innerHTML=hint('Choose which accounts to include in Safe to Spend.')+dueMarkup;
@@ -277,13 +279,7 @@
   }
   const ids=new Set(db.accounts.filter(account=>!account.archived&&config.accountIds.includes(account.id)).map(account=>account.id));
   if(!ids.size){get('safeSpendRows').innerHTML=hint('Choose at least one active account.')+dueMarkup;return}
-  const balances=window.saldoModel.postedBalances(db,now);
-  const available=[...ids].reduce((sum,id)=>sum+balances.get(id),0);
-  const scheduled=window.saldoModel.reservedOutflows(db.entries,ids,now,plan.date);
-  const bills=due.filter(item=>ids.has(item.account)||!active.has(item.account)).reduce((total,item)=>total+item.amount,0);
-  const estimate=available-scheduled-bills-config.buffer;
-  const daysLeft=Math.max(1,Math.round((Date.parse(plan.date)-Date.parse(now))/day));
-  const daily=Math.floor(Math.max(0,estimate)/daysLeft);
+  const {available,scheduled,bills,estimate,daysLeft,daily}=window.saldoCompanion.spendingPlan(db,now,due);
   get('safeSpendRows').innerHTML=row('Available until payday','Before income expected on '+plan.date,money(Math.max(0,estimate)))+
    row('Daily allowance','Across '+daysLeft+' day'+(daysLeft===1?'':'s')+' before payday',money(daily))+
    row('Projected before payday','After planned bills and outflows, before your buffer and everyday spending',money(available-scheduled-bills))+
@@ -480,7 +476,7 @@
  get('spendingTrend').addEventListener('click',keepFilters);
  get('categories').addEventListener('click',keepFilters);
 
- const draftIds=['acct','kind','date','amount','desc','to','cat','receiptRef','entryTags','entrySavingsGoal'];
+ const draftIds=['acct','kind','date','amount','desc','to','cat','receiptRef','entryTags','entrySavingsGoal','transferCost'];
  const draftAvailable=()=>getLocal('entry-draft');
  // A blank editor or a delayed save must not clear a newer draft in another tab.
  let editorDraft=null;

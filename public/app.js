@@ -439,6 +439,10 @@ function setupEntryType(){
   const transfer=type.value==='Transfer';
   syncDestination();
   $('dest').hidden=!transfer;
+  if($('transferCost')){
+   $('transferCost').disabled=!transfer||Boolean(editId);
+   $('transferCost').closest('label').hidden=Boolean(editId);
+  }
   $('catField').hidden=transfer;
   for(const button of group.children)button.setAttribute('aria-pressed',String(button.dataset.kind===type.value));
   window.saldoTracking?.updateCategoryVisibility($('cat'));
@@ -465,7 +469,8 @@ function openForm(kind){
    '<div hidden>'+select('kind',types.map(k=>[k,k]))+'</div>'+
    label('Amount (PHP)',input('amount','type="number" inputmode="decimal" step=".01" min=".01" placeholder="0.00"'))+
    fields+label('Date',input('date','type="date" value="'+today()+'"'))+
-   '<div id="dest" hidden>'+label('Destination account',select('to',[['','Choose destination'],...accounts]))+'</div>'+
+   '<div id="dest" hidden>'+label('Destination account',select('to',[['','Choose destination'],...accounts]))+
+   label('Separate transfer fee (optional, PHP)','<input id="transferCost" type="number" min="0" step=".01" inputmode="decimal" placeholder="Recorded as a separate expense">')+'</div>'+
    label('Description (optional)','<input id="desc" maxlength="140" placeholder="e.g. Lunch at work">')+
    '<div id="catField">'+label('Category',input('cat','value="Other" maxlength="60"'))+'</div>';
  }
@@ -521,6 +526,14 @@ $('form').onsubmit=async ev=>{ev.preventDefault();if($('save').disabled)return;
  const original=next.entries.find(entry=>entry.id===editId);
  if(original?.subscriptionId&&kind!=='Expense')throw Error('A recorded subscription renewal must stay an expense.');
  window.saldoTransactionTools?.applyDraft(record,next,editId);
+ if(!editId&&to&&$('transferCost')?.value){
+  const fee=cents($('transferCost').value);
+  if(fee<0)throw Error('Enter a positive fee.');
+  if(fee){
+   record.id=crypto.randomUUID();
+   next.entries.unshift({id:crypto.randomUUID(),feeFor:record.id,description:'Transfer fee',category:'Fees',account,amount:-fee,date:record.date});
+  }
+ }
  if(description&&$('rememberMerchant')?.checked&&window.saldoTracking?.canLearn(original,record))window.saldoTracking.rememberCategory(next,record);
  if(editId){oldEntries=structuredClone(next.entries);const existing=next.entries.find(e=>e.id===editId);if(!existing)throw Error('Entry no longer exists.');if(existing.link&&(record.account!==existing.account||record.amount!==existing.amount||record.to||record.date!==existing.date)){const other=next.entries.find(e=>e.id===existing.link);if(other)delete other.link;delete existing.link}Object.assign(existing,record)}else next.entries.unshift(record)}
  if(batch){const known=new Set([...next.ignored,...next.entries.map(e=>e.key)]);const fresh=batch.filter(e=>!known.has(e.key));if(!fresh.length)throw Error('All rows have already been imported.');next.entries.push(...fresh)}

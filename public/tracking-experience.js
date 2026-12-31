@@ -119,7 +119,15 @@
   });
   const suggest=buildSuggester(db);
   const updateCategory=()=>{
-   if(changedByUser||!eligible())return;
+   if(changedByUser)return;
+   if(kind?.value==='Income'&&!editId){
+    const isSalary=window.saldoCompanion.salarySource(db.entries,{account:$('acct').value,amount:Math.round(Number($('amount').value)*100),description:description.value,date:$('date').value});
+    category.value=isSalary?'Salary':baseline;
+    refreshCategory(category);
+    if(suggestionText)suggestionText.textContent='';
+    return;
+   }
+   if(!eligible())return;
    const match=suggest(description.value);
    category.value=match?.category||baseline;
    refreshCategory(category);
@@ -134,6 +142,7 @@
   };
   description.addEventListener('input',updateCategory);
   kind?.addEventListener('change',updateCategory);
+  if(kind)for(const id of ['amount','acct','date'])$(id).addEventListener('input',()=>{if(kind.value==='Income')updateCategory()});
  }
 
  function validRules(rules){
