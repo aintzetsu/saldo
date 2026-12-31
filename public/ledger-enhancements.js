@@ -272,7 +272,7 @@
   const active=new Set(db.accounts.filter(account=>!account.archived).map(account=>account.id));
   const dueMarkup=due.length?'<details class="payday-due"><summary>Due through payday ('+due.length+')</summary>'+(
    due.map(item=>row(item.name,item.date+' · '+(item.debt?'Debt repayment':active.has(item.account)?accountLabel(item.account):'Choose a payment account')+
-    (item.renewal?' · Subscription':''),money(item.amount))).join(''))+'</details>':'';
+    (item.overdue?' · Overdue':item.scheduled?' · Scheduled in Activity':item.renewal?' · Subscription':''),money(item.amount))).join(''))+'</details>':'';
   if(!config?.accountIds?.length){
    get('safeSpendRows').innerHTML=hint('Choose which accounts to include in Safe to Spend.')+dueMarkup;
    return;
@@ -454,7 +454,7 @@
  const filterIds=['month','activityRange','activityAccount','activityType','activitySearch','activityFrom','activityTo'];
  function keepFilters(){
   const values=Object.fromEntries(filterIds.filter(id=>get(id)).map(id=>[id,get(id).value]));
-  putLocal('activity-filters',{values,category:activity.category,followMonth:values.month===today().slice(0,7)});
+  putLocal('activity-filters',{values,category:activity.category,globalCategory:activity.globalCategory,followMonth:values.month===today().slice(0,7)});
  }
  const savedFilters=getLocal('activity-filters');
  if(savedFilters?.values){
@@ -465,6 +465,7 @@
    field.value=value;
   }
   activity.category=typeof savedFilters.category==='string'?savedFilters.category:'';
+  activity.globalCategory=savedFilters.globalCategory===true;
   get('activityRange').dispatchEvent(new Event('change'));
  }
  for(const id of filterIds){
@@ -603,7 +604,10 @@
  function refreshDay(){
   const stamp=today();
   if(stamp!==currentDay){
-   if(get('month').value===currentDay.slice(0,7))get('month').value=stamp.slice(0,7);
+   for(const id of ['month','calMonth','planningBudgetMonth','closeMonth']){
+    if(get(id)?.value===currentDay.slice(0,7))get(id).value=stamp.slice(0,7);
+   }
+   if(get('weekDate').value===currentDay)get('weekDate').value=stamp;
    currentDay=stamp;
    updateToday(stamp);
    render();

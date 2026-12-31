@@ -9,7 +9,7 @@ const empty=()=>({accounts:[],entries:[]});
 function read(source=window.saldoAccount.data){const state=structuredClone(source);state.entries.forEach((e,i)=>e.id??='legacy-'+i);state.checks??={};state.subs??=[];state.dismissed??=[];state.ignored??=[];return state}
 let db=read(),mode='',editId=null,undo=null;
 const escapeText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function row(title,detail,value){return '<div class="row"><span>'+escapeText(title)+'<em>'+escapeText(detail)+'</em></span><b>'+escapeText(value)+'</b></div>'}
+function row(title,detail,value,rowId=''){return '<div class="row"'+(rowId?' id="'+escapeText(rowId)+'"':'')+'><span>'+escapeText(title)+'<em>'+escapeText(detail)+'</em></span><b>'+escapeText(value)+'</b></div>'}
 const hint=s=>'<div class="empty">'+s+'</div>';
 const transactionsPerPage=25;
 const activityDate=new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeZone:'UTC'});
@@ -29,7 +29,7 @@ function spendingChanges(entry,entriesById){
  return transactionType(entry)==='expense'?[[entry.category,-entry.amount]]:[];
 }
 
-function filterActivity(entries,{month,account,type,search,from,to,category},accounts){
+function filterActivity(entries,{month,account,type,search,from,to,category,globalCategory},accounts){
  const accountNames=new Map(accounts.map(({id,name})=>[id,name]));
  const entriesById=category||search.trim()?new Map(entries.map(entry=>[entry.id,entry])):null;
  const terms=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -39,7 +39,10 @@ function filterActivity(entries,{month,account,type,search,from,to,category},acc
   if(account&&entry.account!==account&&entry.to!==account)return false;
   if(type&&transactionType(entry)!==type)return false;
   const categories=entriesById?spendingChanges(entry,entriesById).map(([name])=>name):[];
-  if(category&&!categories.includes(category))return false;
+  if(category&&!categories.includes(category)){
+   if(!globalCategory||!['income','transfer'].includes(transactionType(entry)))return false;
+   if((transactionType(entry)==='transfer'?'Transfer':entry.category)!==category)return false;
+  }
   if(!terms.length)return true;
  const text=[entry.description,entry.category,...categories,entry.reference,entry.date,...(entry.tags||[]),window.saldoEnhancements?.merchant(entry.description),accountNames.get(entry.account),accountNames.get(entry.to)].join(' ').toLowerCase();
   return terms.every(term=>text.includes(term));
@@ -54,6 +57,7 @@ function getActivityEntries(){
   type:$('activityType').value,
   search:$('activitySearch').value,
   category:activity.category,
+  globalCategory:activity.globalCategory,
   ...window.saldoTransactionTools?.dateFilters()
  },db.accounts);
 }
@@ -248,6 +252,7 @@ function openFilteredActivity(month,category=''){
  accountFilter.value='';
  $('activityType').value='';
  activity.category=category;
+ activity.globalCategory=false;
  activity.page=0;
  render();
  location.hash='activity';
@@ -379,6 +384,7 @@ $('clearActivity').onclick=()=>{
  accountFilter.value='';
  $('activityType').value='';
  activity.category='';
+ activity.globalCategory=false;
  resetActivityPage();
  $('activitySearch').focus();
 };

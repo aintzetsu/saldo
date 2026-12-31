@@ -133,7 +133,7 @@
   for(const d of db.debts){
    const schedule=model.installments(d),next=schedule[0];
    const label={lend:'Owed to you',borrow:'You owe',installment:'Installments'}[d.kind];
-   const box=document.createElement('section');box.className='debt-row';
+   const box=document.createElement('section');box.className='debt-row';box.id='debt-'+d.id;
    box.innerHTML=row(d.name,label+' · '+(next?(next.date<today()?'Overdue ':'Due ')+goalDate(next.date):'Paid in full'),money(d.total-d.paid))+
     '<progress aria-label="Repayment progress" max="'+d.total+'" value="'+(amountsHidden()?0:d.paid)+'"></progress>'+
     '<div class="actions"><button class="light">Edit</button>'+(next?'<button>'+(d.kind==='lend'?'Record received':'Record payment')+'</button>':'')+'</div>'+
@@ -217,9 +217,8 @@
    }
   }
   const items=window.saldoPlanningTools.dueItems(db,now,shift(now,7));
-  for(const i of items)add(i.name,(i.date<now?'Overdue · ':'Due ')+goalDate(i.date)+' · '+money(i.amount),()=>move('planning',i.debt?'debtBox':'planningBillsCard'));
-  for(const i of (db.plannedBills||[]).filter(i=>!i.paid&&i.date<now))add(i.name,'Overdue · '+goalDate(i.date)+' · '+money(i.amount),()=>move('planning','planningManageBills'));
-  for(const d of db.debts||[])if(d.kind==='lend'&&d.paid<d.total&&d.start<=shift(now,7))add(d.name,'Owed to you · '+goalDate(d.start)+' · '+money(d.total-d.paid),()=>move('planning','debtBox'));
+  for(const i of items)add(i.name,(i.overdue?'Overdue · ':i.scheduled?'Scheduled · ':'Due ')+goalDate(i.date)+' · '+money(i.amount),()=>move('planning',i.debt?'debt-'+i.id:i.renewal?model.renewalRowId(i):'bill-'+i.id));
+  for(const d of db.debts||[])if(d.kind==='lend'&&d.paid<d.total&&d.start<=shift(now,7))add(d.name,'Owed to you · '+goalDate(d.start)+' · '+money(d.total-d.paid),()=>move('planning','debt-'+d.id));
   const plan=currentPlan();
   if(plan?.estimate<0)add('Spending plan shortfall',money(-plan.estimate)+' below your buffer',()=>move('planning','safeSpend'));
   const spikes=window.saldoModel.analyze(db,now,window.saldoEnhancements.merchant,spendingChanges).alerts;
@@ -242,11 +241,13 @@
   const records=[];
   const add=(title,detail,go,extra='')=>records.push({title,detail,go,text:[title,detail,extra].join(' ').toLowerCase()});
   const names=new Map(db.accounts.map(a=>[a.id,a.name]));
-  function activityLink(query,account='',date=''){
+  function activityLink(query,account='',date='',category=''){
    $('clearActivity').click();
    $('activityRange').value=date?'custom':'all';
    if(date)$('activityFrom').value=$('activityTo').value=date;
    $('activityAccount').value=account;
+   activity.category=category;
+   activity.globalCategory=Boolean(category);
    $('activitySearch').value=query;
    $('activityRange').dispatchEvent(new Event('change'));
    $('activitySearch').dispatchEvent(new Event('input'));
@@ -255,19 +256,19 @@
   for(const a of db.accounts)add(a.name,'Account · '+a.type,()=>activityLink('',a.id));
   const categories=new Set(),merchants=new Set();
   for(const e of db.entries){
-   categories.add(e.category);
+   categories.add(transactionType(e)==='transfer'?'Transfer':e.category);
    for(const part of e.splits||[])categories.add(part.category);
    const name=window.saldoEnhancements.merchant(e.description);
    if(name)merchants.add(name);
   }
-  for(const name of categories)if(name)add(name,'Category',()=>activityLink(name));
+  for(const name of categories)if(name)add(name,'Category',()=>activityLink('','','',name));
   for(const name of merchants)add(name,'Merchant or description',()=>activityLink(name));
   for(const e of [...db.entries].sort((a,b)=>b.date.localeCompare(a.date))){
    add(e.description,e.date+' · '+names.get(e.account)+' · '+money(e.amount),()=>activityLink(e.description,e.account,e.date),
     [e.category,e.reference,names.get(e.to),...(e.tags||[]),...(e.splits||[]).map(p=>p.category)].join(' '));
   }
-  for(const [items,label,target] of [[db.debts,'Debt or installment','debtBox'],[db.subs,'Subscription','calendar'],[db.savingsGoals,'Savings goal','planningGoals'],[db.plannedBills,'Bill','planningManageBills']]){
-   for(const d of items||[])add(d.name,label,()=>move('planning',target));
+  for(const [items,label,target] of [[db.debts,'Debt or installment',d=>'debt-'+d.id],[db.subs,'Subscription',()=>'calendar'],[db.savingsGoals,'Savings goal',()=>'planningGoals'],[db.plannedBills,'Bill',d=>'bill-'+d.id]]){
+   for(const d of items||[])add(d.name,label,()=>move('planning',target(d)));
   }
   function draw(limit=18){
    const query=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);

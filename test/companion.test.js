@@ -1,7 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captureNotice,dueDebts,gapPairs,goalPace,installments,monthlyDate,receiptInfo,renewalMatches,runway,salaryPatterns,salarySource,simulate,spendingPlan,validDebt} from '../public/companion-model.js';
+import {captureNotice,dueDebts,gapPairs,goalPace,installments,monthlyDate,receiptInfo,renewalMatches,runway,salaryPatterns,salarySource,simulate,spendingPlan,validDebt,upcomingItems} from '../public/companion-model.js';
 const now='2026-12-30';
+test('an unpaid one-time bill remains reserved across New Year until marked paid',()=>{
+ const bill={name:'Rent',date:'2026-12-31',amount:20000,account:'a',paid:false};
+ const s={accounts:[{id:'a',opening:100000}],entries:[],plannedBills:[bill],
+  paydayPlan:{date:'2027-01-07'},safeSpend:{accountIds:['a']}};
+ const due=()=>upcomingItems(s,'2027-01-01',s.paydayPlan.date,[]);
+ assert.equal(due()[0].overdue,true);
+ assert.equal(spendingPlan(s,'2027-01-01',due()).estimate,80000);
+ bill.paid=true;assert.equal(due().length,0);
+});
+test('a scheduled debit reserves one renewal and becomes paid on its posting date',()=>{
+ const date='2027-01-02',sub={id:'one',name:'Music',account:'a',amount:25000};
+ const charge={account:'a',description:'Music',amount:-25000,date};
+ const s={accounts:[{id:'a',opening:100000}],entries:[charge],subs:[sub],paydayPlan:{date:'2027-01-07'},safeSpend:{accountIds:['a']}};
+ const key=JSON.stringify([sub.id,date]);
+ const match=day=>renewalMatches(s,day,()=>[date]);
+ assert.ok(match(now).scheduled.has(key));
+ assert.equal(match(now).keys.size,0);
+ assert.equal(spendingPlan(s,now,[{...sub,scheduled:match(now).scheduled.has(key)}]).estimate,75000);
+ assert.ok(match(date).auto.has(key));assert.equal(match(date).scheduled.size,0);
+ s.entries.push({...charge});assert.equal(match(now).scheduled.size,0);
+});
+test('salary patterns skip loan deposits, reimbursements and archived accounts and preserve month end',()=>{
+ const deposits=description=>['2027-01-31','2027-02-28','2027-03-31'].map(date=>({date,account:'a',description,amount:100000}));
+ for(const name of ['Salary loan','Reimbursement','Refund','Transfer'])assert.deepEqual(salaryPatterns({entries:deposits(name)},'2027-03-31'),[]);
+ const entries=deposits('Acme payroll').slice(0,2);
+ assert.equal(salaryPatterns({entries},'2027-02-28')[0].next,'2027-03-31');
+ assert.deepEqual(salaryPatterns({entries,accounts:[{id:'a',archived:true}]},'2027-02-28'),[]);
+});
+test('receipt totals take precedence over subtotals and cash tendered, invalid dates stay blank',()=>{
+ assert.equal(receiptInfo('Sub Total PHP 55.00\nGrand Total PHP 60.00').amount,'60.00');
+ assert.equal(receiptInfo('Cash paid PHP 500.00\nAmount due PHP 405.00\nChange PHP 95.00').amount,'405.00');
+ assert.equal(receiptInfo('Item 20.00\nItem 30.00').amount,'');
+ assert.equal(receiptInfo('February 30, 2026').date,'');
+ assert.equal(receiptInfo('FEB. 29, 2028').date,'2028-02-29');
+});
 const debt={id:'d',name:'New phone',total:10000,paid:0,start:'2026-01-31',count:3,kind:'installment'};
 test('installments preserve cents, clamp February and account for partial repayments',()=>{
  assert.equal(validDebt(debt),true);

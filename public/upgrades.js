@@ -139,5 +139,5 @@ $('receiptBtn').onclick=async()=>{
  $('amount').value=parsed.amount||'';$('date').value=parsed.date||today();$('desc').value=parsed.description||'';
  receiptFields(parsed.reference);
  $('desc').dispatchEvent(new Event('input',{bubbles:true}));
- $('fields').insertAdjacentHTML('afterbegin',hint(failure?'Could not read this image. Enter the details below or close to retry.':'Check the account, amount and type before saving. '+(parsed.date?'':'No date found. Today is selected.')));
+ $('fields').insertAdjacentHTML('afterbegin',hint(failure?'Could not read this image. Enter the details below or close to retry.':'Check the account, amount and type before saving. '+(parsed.amount?'':'Confirm the total and enter it below. ')+(parsed.date?'':'No valid date found. Today is selected.')));
 };

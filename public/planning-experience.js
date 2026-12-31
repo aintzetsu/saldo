@@ -35,15 +35,12 @@
  }
 
  function dueItems(state, start, end) {
-  const {keys:recorded}=window.saldoCompanion.renewalMatches(state,today(),dueDates);
+  const {keys:recorded,scheduled}=window.saldoCompanion.renewalMatches(state,today(),dueDates);
   const months = monthSpan(start,end);
   const renewals = state.subs.flatMap(sub => months.flatMap(month => dueDates(sub,month))
    .map(date => ({id:sub.id,name:sub.name,account:sub.account,date,amount:sub.amount,renewal:true,
-    paid:recorded.has(renewalKey(sub.id,date))})));
-  return [...renewals,...(state.plannedBills || [])]
-   .filter(item => item.date >= start && item.date <= end && !item.paid)
-   .concat(window.saldoCompanion.dueDebts(state,start,end))
-   .sort((a,b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+    paid:recorded.has(renewalKey(sub.id,date)),scheduled:scheduled.has(renewalKey(sub.id,date))})));
+  return window.saldoCompanion.upcomingItems(state,start,end,renewals);
  }
 
  function monthPace(month, now) {
@@ -66,7 +63,7 @@
    if (entry.date <= now) current += net;
    else if (entry.date <= plan.date) scheduled += net;
   }
-  const bills = dueItems(state,now,plan.date).reduce((total,item) => total+item.amount,0);
+  const bills = dueItems(state,now,plan.date).reduce((total,item) => total+(item.scheduled?0:item.amount),0);
   return {current,scheduled,bills,projected:current+scheduled+plan.income-bills};
  }
 
@@ -97,15 +94,18 @@
   host.hidden = $('overview').dataset.currentView !== 'planning';
  }
 
- const editableRow = (title, detail, value, text, action, id) =>
-  row(title,detail,value).replace('</div>',button(text,action,id) + '</div>');
+ const editableRow = (title, detail, value, text, action, id, rowId) =>
+  row(title,detail,value,rowId).replace('</div>',button(text,action,id) + '</div>');
 
  function renderDue() {
   const start = today();
   const items = dueItems(db,start,addDays(start,30));
-  const renderItem = item => item.renewal
-   ? editableRow(item.name,showDate(item.date),money(item.amount),'Record renewal','record-renewal',renewalKey(item.id,item.date))
-   : row(item.name,showDate(item.date)+(item.debt?(item.overdue?' · Overdue':' · Repayment'):''),money(item.amount));
+  const renderItem = item => {
+   const target = item.renewal ? window.saldoCompanion.renewalRowId(item) : '';
+   return item.renewal&&!item.scheduled
+    ? editableRow(item.name,showDate(item.date),money(item.amount),'Record renewal','record-renewal',renewalKey(item.id,item.date),target)
+    : row(item.name,showDate(item.date)+(item.overdue?' · Overdue':item.scheduled?' · Scheduled in Activity':item.debt?' · Repayment':''),money(item.amount),target);
+  };
   $('planningDue').innerHTML = items.slice(0,2).map(renderItem).join('') ||
    hint('No unpaid bills or renewals in the next 30 days.');
   const remaining = items.slice(2);
@@ -115,7 +115,7 @@
   const bills = [...(db.plannedBills || [])].sort((a,b) => a.date.localeCompare(b.date));
   $('planningManageBills').hidden = !bills.length;
   $('planningBills').innerHTML = bills.map(bill =>
-   editableRow(bill.name,showDate(bill.date)+(bill.paid ? ' · Paid' : ''),money(bill.amount),'Edit bill','edit-bill',bill.id)).join('');
+   editableRow(bill.name,showDate(bill.date)+(bill.paid ? ' · Paid' : ''),money(bill.amount),'Edit bill','edit-bill',bill.id,'bill-'+bill.id)).join('');
  }
 
  function renderForecast() {
@@ -199,12 +199,13 @@
  function renderRenewals() {
   const month = $('calMonth').value || todayMonth();
   const names = new Map(db.accounts.map(account => [account.id,account.name]));
-  const {keys:paid,auto}=window.saldoCompanion.renewalMatches(db,today(),dueDates);
+  const {keys:paid,auto,scheduled}=window.saldoCompanion.renewalMatches(db,today(),dueDates);
   const dues = db.subs.flatMap(sub => dueDates(sub,month).map(date => ({sub,date})))
    .sort((a,b) => a.date.localeCompare(b.date));
   const results = dues.map(({sub,date}) => {
    const key = renewalKey(sub.id,date);
    const detail = showDate(date)+' · '+(names.get(sub.account) || 'Missing account');
+   if(scheduled.has(key))return row(sub.name,detail+' · Scheduled in Activity',money(sub.amount));
    return paid.has(key) ? row(sub.name,detail+(auto.has(key)?' · Auto-matched':' · Recorded'),money(sub.amount)) :
     editableRow(sub.name,detail,money(sub.amount),'Record renewal','record-renewal',key);
   }).join('');
@@ -349,7 +350,9 @@
     if (!state.accounts.some(account => account.id === sub.account && !account.archived)) {
      throw Error('Edit this subscription to select an active payment account.');
     }
-    if (window.saldoCompanion.renewalMatches(state,today(),dueDates).keys.has(renewalKey(id,date))) {
+    const matches=window.saldoCompanion.renewalMatches(state,today(),dueDates);
+    if(matches.scheduled.has(renewalKey(id,date)))throw Error('This renewal is already scheduled in Activity.');
+    if (matches.keys.has(renewalKey(id,date))) {
      throw Error('This renewal has already been recorded.');
     }
     state.entries.unshift({id:crypto.randomUUID(),description:sub.name,date:today(),account:sub.account,

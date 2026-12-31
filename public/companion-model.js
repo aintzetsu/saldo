@@ -4,12 +4,13 @@ const clean=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{
 const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
 const sum=(arr,get)=>arr.reduce((s,e)=>s+get(e),0);
 const dateOK=d=>typeof d==='string'&&/^(?:19|20|21)\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&shift(d,0)===d;
+const nonPayroll=/\b(?:loans?|advances?|refunds?|reversals?|reimbursements?|cashback|transfers?)\b/;
 
 // Only use matching postings as evidence. Never synthesize an income entry.
 export function salarySource(entries,entry){
  if(!(entry.amount>0)||entry.to||entry.refundOf||entry.link)return false;
  const name=clean(entry.description);
- if(/\b(?:loan|advance|refund|reversal)\b/.test(name))return false;
+ if(nonPayroll.test(name))return false;
  if(/\b(?:payroll|salary|sweldo|sahod)\b/.test(name))return true;
  if(!name||/^(?:income|incoming payment alert|transfer|other|deposit|transaction alert)$/.test(name))return false;
  const history=entries.filter(e=>e.account===entry.account&&e.date<entry.date&&e.amount>0&&
@@ -24,10 +25,11 @@ export function salarySource(entries,entry){
 
 export function salaryPatterns(state,now){
  const groups=new Map();
+ const archived=new Set((state.accounts||[]).filter(a=>a.archived).map(a=>a.id));
  for(const e of state.entries){
-  if(e.amount<=0||e.link||e.to||e.refundOf||e.date>now||days(e.date,now)>110)continue;
+  if(e.amount<=0||e.link||e.to||e.refundOf||e.date>now||days(e.date,now)>110||archived.has(e.account))continue;
   const name=clean(e.description);
-  if(!name||/^(?:income|incoming payment alert|transfer|other|deposit|transaction alert)$/.test(name))continue;
+  if(!name||nonPayroll.test(name)||/^(?:income|incoming payment alert|transfer|other|deposit|transaction alert)$/.test(name))continue;
   const key=JSON.stringify([e.account,name]);
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(e);
@@ -42,39 +44,53 @@ export function salaryPatterns(state,now){
   const frequency=[[5,9,'Weekly'],[12,17,'Twice monthly'],[26,33,'Monthly']].find(([lo,hi])=>gap>=lo&&gap<=hi&&
    (tagged||(days(c.date,b.date)>=lo&&days(c.date,b.date)<=hi)));
   if(!frequency||(!tagged&&[b,c].some(e=>Math.abs(a.amount-e.amount)>a.amount*.15)))continue;
-  const next=frequency[0]===26?monthlyDate(a.date,1):shift(a.date,frequency[0]===5?7:gap);
+  const monthEnd=[a,b].every(e=>shift(e.date,1).slice(-2)==='01');
+  const next=frequency[0]===26?(monthEnd?shift(monthAt(a.date.slice(0,7),2)+'-01',-1):monthlyDate(a.date,1)):shift(a.date,frequency[0]===5?7:gap);
   if(next>=shift(now,-7))results.push({name:a.description,amount:a.amount,next,label:frequency[2],tagged});
  }
  return results.sort((a,b)=>a.next.localeCompare(b.next));
 }
 
-// A single posted debit must match exactly one subscription and vice versa.
+// Scheduled matches reserve cash through the ledger without marking a renewal paid.
 export function renewalMatches(state,now,dueDates){
  const keys=new Set(),debits=new Map(),subscriptions=new Map();
  const key=(account,amount,name)=>JSON.stringify([account,amount,clean(name)]);
  for(const s of state.subs||[]){
+  if(!clean(s.name))continue;
   const k=key(s.account,s.amount,s.name);
   if(!subscriptions.has(k))subscriptions.set(k,[]);
   subscriptions.get(k).push(s);
  }
  for(const e of state.entries){
   if(e.subscriptionId){keys.add(JSON.stringify([e.subscriptionId,e.renewalDate]));continue}
-  if(state.matchRenewals===false||e.date>now||e.amount>=0||e.link||e.to||e.refundOf||e.splits?.length)continue;
+  if(state.matchRenewals===false||e.amount>=0||e.link||e.to||e.refundOf||e.splits?.length)continue;
   const k=key(e.account,-e.amount,e.description);
   if(!subscriptions.has(k))continue;
   const id=JSON.stringify([k,e.date]);
   if(!debits.has(id))debits.set(id,{k,date:e.date,count:0});
   debits.get(id).count++;
  }
- const auto=new Set();
+ const auto=new Set(),scheduled=new Set();
  for(const {k,date,count} of debits.values()){
   if(count!==1)continue;
   const eligible=subscriptions.get(k).filter(s=>dueDates(s,date.slice(0,7)).includes(date));
   if(eligible.length!==1)continue;
   const id=JSON.stringify([eligible[0].id,date]);
-  if(!keys.has(id)){keys.add(id);auto.add(id)}
+  if(keys.has(id))continue;
+  if(date>now)scheduled.add(id);
+  else{keys.add(id);auto.add(id)}
  }
- return {keys,auto};
+ return {keys,auto,scheduled};
+}
+
+export const renewalRowId=item=>'renewal-'+item.id+'-'+item.date;
+
+export function upcomingItems(state,start,end,renewals){
+ const bills=(state.plannedBills||[]).filter(i=>!i.paid&&i.date<=end)
+  .map(i=>({...i,overdue:i.date<start}));
+ return renewals.filter(i=>!i.paid&&i.date>=start&&i.date<=end)
+  .concat(bills,dueDebts(state,start,end))
+  .sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
 }
 
 export function monthlyDate(start,n){
@@ -112,7 +128,7 @@ export function spendingPlan(state,now,due){
  if(!ids.size)return null;
  const balances=postedBalances(state,now),available=sum([...ids],id=>balances.get(id));
  const scheduled=reservedOutflows(state.entries,ids,now,date);
- const bills=sum(due.filter(i=>ids.has(i.account)||!active.has(i.account)),i=>i.amount);
+ const bills=sum(due.filter(i=>!i.scheduled&&(ids.has(i.account)||!active.has(i.account))),i=>i.amount);
  const estimate=available-bills-scheduled-(state.safeSpend.buffer||0),daysLeft=days(now,date);
  return {available,bills,scheduled,estimate,daysLeft,daily:Math.floor(Math.max(0,estimate)/daysLeft)};
 }
@@ -157,19 +173,29 @@ export function captureNotice(source,at){
 }
 export function receiptInfo(text){
  const lines=text.normalize('NFKC').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
- const amounts=lines.filter(line=>!/\b(?:fee|balance|reference|ref|change|subtotal|tax)\b/i.test(line));
- const price=/(?:PHP|₱|\bP)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)\b|\b(\d+(?:,\d{3})*\.\d{2})\b/i;
- const total=/\b(?:grand total|total|amount sent|amount paid|amount received)\b/i;
- const index=lines.findIndex(l=>total.test(l)&&!/\b(?:fee|balance|subtotal|tax)\b/i.test(l));
- const next=index>=0?lines[index+1]:null;
- const target=amounts.find(l=>total.test(l)&&price.test(l))||
-  (next&&amounts.includes(next)&&price.test(next)?next:amounts.find(l=>price.test(l)));
- const value=target?.match(price);
+ const ignore=/\b(?:fees?|balance|reference|ref|change|sub[\s-]*total|tax|vat|discount|tendered|cash paid|cash received)\b/i;
+ const price=/(?:PHP|₱|\bP)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)\b(?![.,]\d)|\b(\d+(?:,\d{3})*\.\d{2})\b/i;
+ const ranks=[/\b(?:grand total|total due|amount due|total payable)\b/i,/\b(?:total|amount sent|amount paid|amount received)\b/i];
+ const amounts=[new Set(),new Set(),new Set()];
+ for(const [i,line] of lines.entries()){
+  if(ignore.test(line))continue;
+  const rank=ranks.findIndex(pattern=>pattern.test(line));
+  const next=lines[i+1]||'';
+  const value=line.match(price)||(rank>=0&&!ignore.test(next)&&next.match(price));
+  if(value)amounts[rank<0?2:rank].add((value[1]||value[2]).replaceAll(',',''));
+ }
+ const choices=amounts.find(set=>set.size);
+ const amount=choices?.size===1?[...choices][0]:'';
  const reference=text.match(/\b(?:ref(?:erence)?\.?\s*(?:no\.?|number|#)?)[ :#\t]*\s*([a-z0-9][a-z0-9-]{5,79})\b/i)?.[1]||
   text.match(/\bref(?:erence)?[. :#]*(?:no\.?)?\s*([\d][\d -]{5,}\d)/i)?.[1]||'';
  const stamp=text.match(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+20\d{2}\b/i)?.[0];
- const date=text.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0]||(stamp&&Number.isFinite(Date.parse(stamp+' 12:00 UTC'))?new Date(stamp+' 12:00 UTC').toISOString().slice(0,10):'');
+ let date=text.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0]||'';
+ if(!date&&stamp){
+  const month='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(stamp.slice(0,3).toLowerCase())+1;
+  const [day,year]=stamp.match(/\d+/g);
+  date=year+'-'+String(month).padStart(2,'0')+'-'+day.padStart(2,'0');
+ }
  const description=(text.match(/(?:paid to|sent to|received from|merchant|store)[:\s]+([^\n\r]+)/i)?.[1]||lines.find(l=>brand(l))||'').trim().slice(0,140);
  const incoming=/\b(?:received from|amount received|credited)\b/i.test(text)&&!/\b(?:sent|paid|debited)\b/i.test(text);
- return {amount:(value?.[1]||value?.[2]||'').replaceAll(',',''),reference:reference.trim().slice(0,80),date:dateOK(date)?date:'',description,incoming};
+ return {amount,reference:reference.trim().slice(0,80),date:dateOK(date)?date:'',description,incoming};
 }
